@@ -1,0 +1,11 @@
+langchain
+langchain-community
+langchain-huggingface
+langgraph
+chromadb
+langchain-chroma
+pypdf
+pymupdf
+tiktoken
+sentence-transformers
+streamlit

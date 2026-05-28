@@ -1,0 +1,28 @@
+{
+   "cases": [
+     {
+       "id": "arraigo_social",
+       "name": "Arraigo social",
+       "signals": ["3 años", "integración", "arraigo", "informe", "contrato", "vínculos"],
+       "required_profile_fields": ["tiempo_residencia", "informe_integracion", "oferta_empleo", "solvencia_economica"]
+     },
+     {
+       "id": "arraigo_formacion",
+       "name": "Arraigo por formación",
+       "signals": ["formación", "curso", "FP", "SEPE", "certificado profesionalidad", "bachillerato"],
+       "required_profile_fields": ["tiempo_residencia", "nivel_educativo", "limitacion_laboral"]
+     },
+     {
+       "id": "cuenta_ajena",
+       "name": "Residencia y trabajo por cuenta ajena",
+       "signals": ["contrato", "oferta empleo", "SMI", "empleador", "SEPE", "difícil cobertura"],
+       "required_profile_fields": ["oferta_empleo", "perfil_empleador", "cualificacion_profesional"]
+     },
+     {
+       "id": "renovacion_tie",
+       "name": "Renovación de TIE",
+       "signals": ["renovar", "renovación", "caduca", "TIE vence", "prórroga"],
+       "required_profile_fields": ["situacion_geografica"]
+     }
+   ]
+ }
