@@ -1,10 +1,11 @@
 # ⚖️ LegalMigraIA
 
-**Asistente virtual inteligente para orientación en trámites de extranjería y homologación de títulos universitarios en España**  
-**Intelligent virtual assistant for guidance on Spanish immigration procedures**
+**Asistente de IA para orientación en trámites de extranjería, homologación de títulos universitarios y nacionalidad en España**  
+**AI assistant for guidance on Spanish immigration, foreign degree recognition and citizenship procedures**
 
-> 🚧 **MVP en desarrollo activo** — Este proyecto se encuentra en fase MVP (Producto Mínimo Viable) y está siendo mejorado de forma continua en términos de precisión, rendimiento y experiencia de usuario.  
-> 🚧 **Actively developed MVP** — This project is in MVP (Minimum Viable Product) stage and is being continuously improved in terms of accuracy, performance, and user experience.
+> 🚧 **MVP en desarrollo activo.** Las respuestas son orientativas y las genera un sistema de IA: no sustituyen el asesoramiento de un abogado/a.
+
+![tests](https://github.com/sebas0224/LegalMigraIA/actions/workflows/tests.yml/badge.svg)
 
 ---
 
@@ -12,234 +13,137 @@
 
 ### 📌 ¿Qué es LegalMigraIA?
 
-LegalMigraIA es un asistente basado en **RAG (Retrieval-Augmented Generation)** que guía a personas extranjeras a través de los trámites de extranjería en España y del reconocimiento de sus títulos universitarios (homologación, declaración de equivalencia y convalidación).
+Un asistente **RAG (Retrieval-Augmented Generation)** que guía a personas extranjeras en sus trámites en España. Hace unas pocas preguntas sobre su situación, **compara todas las vías posibles en un cuadro**, recomienda la mejor y explica requisitos, pasos y plazos **citando el artículo del BOE** de donde sale cada dato. Al final genera un **informe** descargable o enviable por correo (a la persona y, si lo autoriza, al despacho).
 
-El sistema conduce al usuario por un **flujo de decisión inteligente**: realiza preguntas de filtro para entender su situación, identifica las opciones legales que aplican a su caso y le explica los pasos concretos a seguir según la normativa oficial del BOE.
+| Ámbito | Vías | Normas |
+|---|---|---|
+| Extranjería | Arraigo social, arraigo socioformativo, cuenta ajena, renovación de autorización/TIE, estancia por estudios | RD 1155/2024 |
+| Homologación de títulos | Homologación a profesión regulada, equivalencia académica, convalidación de estudios | RD 1074/2026 (desde 17/01/2027) y RD 889/2022 (hasta 16/01/2027) |
+| Nacionalidad | Solicitud por residencia, seguimiento de una solicitud ya presentada | Código Civil (arts. 17-28), RD 1004/2015, Orden JUS/1625/2016 |
 
-> 💬 **Versión actual:** La interacción es completamente por **chat de texto**. La modalidad de voz (conversacional por audio) está prevista en próximas versiones.
-
----
-
-### 🔄 ¿Cómo funciona?
+### 🔄 Cómo funciona
 
 ```
-Usuario inicia conversación
-        ↓
-Se detecta el trámite: extranjería u homologación de títulos
-        ↓
-El asistente realiza preguntas de filtro
-(nacionalidad, situación actual, tipo de trámite...)
-        ↓
-El sistema identifica las opciones legales aplicables
-        ↓
-Presenta las opciones al usuario y le pide que elija
-        ↓
-Responde con los pasos concretos según la Ley de Extranjería
+Consulta inicial → se detecta el ámbito (extranjería / homologación / nacionalidad)
+      ↓
+Hasta 10 preguntas de perfil (no se piden datos penales ni de salud)
+      ↓
+Cuadro comparativo de TODAS las vías + detalle + ⭐ mejor opción y por qué
+      ↓
+La persona elige vía → el RAG recupera los artículos que la regulan (tramites.py)
+      ↓
+Respuesta: Resumen · Requisitos (✅ ⬜ ❓) · Pasos · Datos que faltan · Fuentes
+      ↓
+Informe HTML/Markdown descargable o por correo
 ```
 
----
+**Principio de diseño:** los datos legales (plazos, requisitos, porcentajes) salen siempre del texto del BOE indexado. El código solo contiene lógica: qué norma rige según la fecha (`normativa.py`), qué artículos regulan cada vía (`tramites.py`) y cálculos de fechas.
 
-### 🛠️ Stack tecnológico
+### 🗂️ Estructura
 
-| Componente | Tecnología |
+| Archivo | Qué hace |
 |---|---|
-| LLM | `gpt-oss:20b` vía Ollama (modelo local) |
-| Framework RAG | LangChain + LangGraph |
-| Base vectorial | ChromaDB |
-| Embeddings | HuggingFace Embeddings |
-| Fuentes legales | RD 1155/2024 (Reglamento de Extranjería), RD 1074/2026 y RD 889/2022 (homologación) — ver `sources.json` |
-| Interfaz | Streamlit |
-| Containerización | Docker |
+| `app.py` | Interfaz Streamlit: aviso de IA, consentimiento, chat, informe y envío por correo |
+| `graph_es.py` | Flujo LangGraph: ámbito → perfil → comparativa → recuperación → respuesta → verificación |
+| `tramites.py` | Preguntas de perfil, detección del ámbito y artículos clave por vía |
+| `normativa.py` | Norma aplicable según la fecha (periodo transitorio de homologación) |
+| `llm.py` | Proveedor del modelo: Ollama local o API compatible con OpenAI |
+| `ingest.py` / `download_boe.py` | Descarga de los PDF del BOE e indexación en Chroma con metadatos |
+| `boe_monitor.py` | Vigilancia diaria del BOE con su API de datos abiertos |
+| `informe.py` / `mailer.py` | Informe (Markdown/HTML) y envío por SMTP |
+| `sources.json` / `cases.json` | Catálogo de normas y de vías |
+| `eval/` | Batería de evaluación con el modelo real |
+| `tests/` | Tests automáticos (sin PDFs ni modelos) |
+| `PRIVACIDAD.md` | Plantilla de política de privacidad (**revisar con un profesional**) |
 
----
+### 🚀 Instalación (local, Windows)
 
-### 💡 Casos de uso
-
-- Personas recién llegadas a España que no saben qué trámite les corresponde
-- Orientación sobre renovaciones, autorizaciones de residencia y trabajo
-- Consultas sobre reagrupación familiar, estudiantes, arraigo, etc.
-- Homologación de títulos a profesiones reguladas, equivalencia a Grado/Máster/Doctorado y convalidación de estudios parciales
-- Guía paso a paso basada en la normativa vigente
-
----
-
-### 🗺️ Roadmap — Mejoras previstas
-
-- [ ] Interfaz de voz (input/output por audio)
-- [ ] Soporte multiidioma (inglés, francés, árabe)
-- [ ] Despliegue en la nube (Azure / Hugging Face Spaces)
-- [x] Varias normas con metadatos de vigencia (`sources.json`)
-- [x] Flujo de homologación de títulos (RD 1074/2026, en vigor el 17/01/2027)
-- [ ] Actualización automática de la base legal con nuevas publicaciones del BOE (API de datos abiertos del BOE)
-- [ ] Conjunto de preguntas de evaluación con respuestas esperadas
-- [ ] Mejora del grafo de decisión para casos más complejos
-
----
-
-### 🚀 Instalación y ejecución
-
-**Requisitos previos**
-- Python 3.11+
-- [Ollama](https://ollama.com/download) instalado y corriendo
-- Modelo descargado: `ollama pull gpt-oss:20b`
-
-```bash
-# 1. Clonar el repositorio
+```powershell
 git clone https://github.com/sebas0224/LegalMigraIA.git
 cd LegalMigraIA
-
-# 2. Crear y activar entorno virtual
 python -m venv .venv
-.venv\Scripts\activate        # Windows
-# source .venv/bin/activate   # Mac/Linux
-
-# 3. Instalar dependencias
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-
-# 4. Descargar los PDF del BOE y vectorizarlos
-python download_boe.py
-python ingest.py --reset      # --reset la primera vez o tras cambiar el parser
-
-# 5. Lanzar la aplicación
+copy .env.example .env          # y edita lo que necesites
+python download_boe.py           # descarga los PDF del BOE
+python ingest.py --reset         # crea la base vectorial
 streamlit run app.py
 ```
 
-La app se abre en `http://localhost:8501`
+Con Ollama instalado y el modelo descargado (`ollama pull gpt-oss:20b`). Para simular otra fecha: `$env:LEGALMIGRA_FECHA="2027-02-01"` antes de `streamlit run app.py`.
 
----
+La app, el monitor y el evaluador cargan `.env` automáticamente.
 
-Para probar cómo respondería en otra fecha (p. ej. tras la entrada en vigor del RD 1074/2026):
+### 🤖 Modelo por API (cuando haya clientes)
 
-```bash
-set LEGALMIGRA_FECHA=2027-02-01      # Windows (cmd)
-# export LEGALMIGRA_FECHA=2027-02-01 # Mac/Linux
-streamlit run app.py
 ```
+LLM_PROVIDER=openai
+LLM_API_BASE=https://api.<proveedor>/v1
+LLM_API_KEY=...
+LLM_MODEL=<modelo>
+```
+
+Sirve cualquier API compatible con OpenAI. Para datos personales conviene un proveedor con servidores en la UE y contrato de encargado del tratamiento. Antes de elegir, compara calidad y coste con `python eval/evaluar.py`.
+
+### ✉️ Informe por correo
+
+Rellena las variables `SMTP_*` en `.env` (con Gmail hace falta una «contraseña de aplicación»). `LAWYER_EMAIL` añade la opción de enviar copia al despacho colaborador. Sin `SMTP_*`, la app solo ofrece la descarga.
+
+### 📰 Vigilancia diaria del BOE
+
+`boe_monitor.py` usa la **API oficial de datos abiertos del BOE** (no hace scraping):
+1. Si una norma de `sources.json` tiene nueva versión consolidada, la descarga y la reindexa sola. Si aparece derogada, avisa.
+2. Revisa el sumario del día y lista las disposiciones nuevas que coinciden con palabras clave (extranjería, nacionalidad, homologación…) para que **una persona decida** si se incorporan.
+
+El resultado se acumula en `novedades_boe.md` y, con `MONITOR_EMAIL`, llega por correo.
+
+Programarlo cada día a las 7:00 en Windows (desde la carpeta del proyecto):
+
+```powershell
+schtasks /Create /SC DAILY /ST 07:00 /TN "LegalMigraIA BOE" /TR "cmd /c cd /d $PWD && .venv\Scripts\python.exe boe_monitor.py --dias 2 >> monitor.log 2>&1"
+```
+
+En Docker lo hace el servicio `monitor`.
+
+### 🧪 Calidad
+
+```powershell
+pip install -r requirements-dev.txt
+pytest -q                      # tests automáticos (también en GitHub Actions)
+python eval/evaluar.py         # batería con el modelo real → eval_resultados/
+```
+
+La batería (`eval/eval_set.json`) mide si el RAG recupera el artículo correcto, si la respuesta lo cita y si menciona los datos clave. Las respuestas esperadas están comprobadas contra el texto del BOE, pero **deben validarlas un abogado/a** (`validado_abogado`).
 
 ### 🐳 Docker
 
 ```bash
-docker compose up -d
-docker compose exec ollama ollama pull gpt-oss:20b
-docker compose exec backend python download_boe.py
-docker compose exec backend python ingest.py --reset
+cp .env.example .env
+docker compose up -d     # Ollama + descarga del modelo + app (descarga el BOE e indexa la 1ª vez) + monitor
 ```
 
----
+App en http://localhost:8501. Con GPU NVIDIA, descomenta el bloque `deploy` del servicio `ollama`.
 
-### 📄 Fuentes legales
+### ⚖️ Cumplimiento
 
-Las normas se declaran en `sources.json` (id, PDF, ámbito y fechas de vigencia). Para añadir una nueva, basta con añadir una entrada y ejecutar `python download_boe.py && python ingest.py --only <ID>`.
+- **Aviso de IA (art. 50 del Reglamento europeo de IA):** visible antes de empezar y en cada respuesta.
+- **RGPD:** consentimiento antes de empezar, minimización (sin datos penales ni de salud), sin cuentas ni historiales (todo vive en la sesión), envío por correo solo con autorización expresa. `PRIVACIDAD.md` es una plantilla que hay que completar y revisar.
 
-| Norma | BOE | Ámbito | Vigencia |
-|---|---|---|---|
-| RD 1155/2024, Reglamento de la LO 4/2000 (extranjería) | BOE-A-2024-24099 | extranjería | desde 20/05/2025 |
-| RD 889/2022, homologación y equivalencia de títulos | BOE-A-2022-17045 | homologación | hasta 16/01/2027 (derogado) |
-| RD 1074/2026, reconocimiento de títulos universitarios extranjeros | BOE-A-2026-25029 | homologación | desde 17/01/2027 |
+### 🗺️ Roadmap
 
-**Homologación y periodo transitorio.** `normativa.py` calcula, sin depender del LLM, qué norma se aplica según la fecha y si la persona ya tenía una solicitud presentada: hasta el 16/01/2027 rige el RD 889/2022; desde el 17/01/2027 el RD 1074/2026, y quien tuviera un expediente en curso puede acogerse al nuevo procedimiento en los 30 días naturales siguientes.
-
-> ⚠️ LegalMigraIA ofrece orientación informativa y no sustituye el asesoramiento jurídico profesional.
-
----
-
-## 🇬🇧 English
-
-### 📌 What is LegalMigraIA?
-
-LegalMigraIA is a **RAG (Retrieval-Augmented Generation)**-based assistant that guides foreign nationals through immigration procedures in Spain.
-
-The system leads users through an **intelligent decision flow**: it asks filtering questions to understand their situation, identifies the legal options that apply to their case, and explains the specific steps to follow according to the official BOE regulations.
-
-> 💬 **Current version:** Interaction is entirely via **text chat**. Voice mode (audio-based conversation) is planned for future releases.
+- [x] Varias normas con vigencia y selección por fecha
+- [x] Homologación (RD 1074/2026), nacionalidad y estancia por estudios
+- [x] Cuadro comparativo de vías e informe por correo
+- [x] Vigilancia diaria del BOE, tests y batería de evaluación
+- [ ] Validación jurídica de la batería por un profesional colegiado
+- [ ] Backend FastAPI + widget para webs de despachos y base vectorial gestionada (según demanda)
+- [ ] Más idiomas y panel para despachos
 
 ---
 
-### 🔄 How does it work?
+## 🇬🇧 English (summary)
 
-```
-User starts conversation
-        ↓
-Assistant asks filtering questions
-(nationality, current status, type of procedure...)
-        ↓
-System identifies applicable legal options
-        ↓
-Presents options to the user and asks them to choose
-        ↓
-Responds with concrete steps according to Immigration Law
-```
-
----
-
-### 🛠️ Tech stack
-
-| Component | Technology |
-|---|---|
-| LLM | `gpt-oss:20b` via Ollama (local model) |
-| RAG Framework | LangChain + LangGraph |
-| Vector database | ChromaDB |
-| Embeddings | HuggingFace Embeddings |
-| Legal sources | RD 1155/2024 (Immigration Regulation), RD 1074/2026 and RD 889/2022 (degree recognition) — see `sources.json` |
-| Interface | Streamlit |
-| Containerization | Docker |
-
----
-
-### 💡 Use cases
-
-- Newcomers to Spain who don't know which procedure applies to them
-- Guidance on renewals, residence and work authorizations
-- Queries about family reunification, students, arraigo (social roots), etc.
-- Step-by-step guidance based on current regulations
-
----
-
-### 🗺️ Roadmap — Planned improvements
-
-- [ ] Voice interface (audio input/output)
-- [ ] Multi-language support (English, French, Arabic)
-- [ ] Cloud deployment (Azure / Hugging Face Spaces)
-- [ ] Automatic legal database updates with new BOE publications
-- [ ] Improved decision graph for more complex cases
-
----
-
-### 🚀 Installation & usage
-
-**Prerequisites**
-- Python 3.11+
-- [Ollama](https://ollama.com/download) installed and running
-- Model downloaded: `ollama pull gpt-oss:20b`
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/sebas0224/LegalMigraIA.git
-cd LegalMigraIA
-
-# 2. Create and activate virtual environment
-python -m venv .venv
-.venv\Scripts\activate        # Windows
-# source .venv/bin/activate   # Mac/Linux
-
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. Download the BOE PDFs and vectorize them
-python download_boe.py
-python ingest.py --reset
-
-# 5. Launch the app
-streamlit run app.py
-```
-
-App opens at `http://localhost:8501`
-
----
-
-### 📄 Legal source
-
-Sources are declared in `sources.json`: the Immigration Regulation (RD 1155/2024, BOE-A-2024-24099) and the rules on recognition of foreign university degrees (RD 889/2022 until 16 Jan 2027, RD 1074/2026 from 17 Jan 2027). `normativa.py` picks the applicable rule by date.
+RAG assistant that guides foreign nationals through Spanish immigration, foreign degree recognition and citizenship procedures. It asks up to 10 profile questions, compares all possible routes in a table, recommends the best one and explains requirements, steps and deadlines citing the exact BOE article. Legal facts always come from the indexed BOE texts; code only holds logic (which rule applies on which date, which articles govern each route). Includes a downloadable/e-mailable report, daily BOE monitoring through the official open-data API, automated tests (GitHub Actions) and an evaluation set. Run it with the commands above or `docker compose up -d`.
 
 ---
 

@@ -1,0 +1,13 @@
+# Dependencias para los tests (sin PyTorch ni modelos: los tests usan embeddings y LLM simulados)
+langchain-core>=0.3
+langchain-text-splitters>=0.3
+langchain-chroma>=0.2
+langchain-ollama>=0.2
+langchain-openai>=0.2
+langgraph>=0.2
+chromadb>=0.5
+pymupdf>=1.24
+markdown>=3.5
+streamlit>=1.38
+pytest>=8
+python-dotenv>=1.0

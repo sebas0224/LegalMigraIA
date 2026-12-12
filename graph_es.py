@@ -1,56 +1,31 @@
-# Define el flujo (LangGraph): detecta el trámite (extranjería u homologación de títulos),
-# recoge el perfil, recomienda una vía, recupera fragmentos de la norma aplicable en Chroma
-# y genera la respuesta con Ollama (con verificación opcional de alucinaciones).
+# Define el flujo (LangGraph): detecta el trámite (extranjería, homologación de títulos o
+# nacionalidad), recoge el perfil, compara las vías posibles, recupera fragmentos de la norma
+# aplicable en Chroma y genera la respuesta (con verificación opcional de alucinaciones).
 
 import json
 import os
 import re
+from datetime import date
 from functools import lru_cache
 from typing import List, Optional, TypedDict
 
-from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.output_parsers import JsonOutputParser, StrOutputParser
 from langchain_core.prompts import PromptTemplate
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_ollama import ChatOllama
 from langgraph.graph import END, StateGraph
 
 import normativa
+import tramites
+from llm import get_llm
+from tramites import AMBITOS, ONBOARDING_QUESTIONS, load_cases, match_case  # noqa: F401 (reexportados)
 
-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 CHROMA_PATH = os.getenv("CHROMA_PATH", "./chroma_db")
 EMBEDDING_MODEL = "intfloat/multilingual-e5-large"
-LLM_MODEL = os.getenv("OLLAMA_MODEL", "gpt-oss:20b")
-CASES_PATH = os.getenv("CASES_PATH", "./cases.json")
 
 AVISO_LEGAL = (
-    "\n\n> ℹ️ Orientación informativa generada a partir del BOE; no sustituye el asesoramiento "
-    "de un abogado ni la información oficial de la Administración."
+    "\n\n> ℹ️ Respuesta generada por un sistema de inteligencia artificial a partir del BOE. Es orientativa: "
+    "no sustituye el asesoramiento de un abogado ni la información oficial de la Administración."
 )
-
-
-def load_cases(ambito: Optional[str] = None) -> list[dict]:
-    try:
-        with open(CASES_PATH, "r", encoding="utf-8") as f:
-            cases = json.load(f).get("cases", [])
-    except Exception:
-        return []
-    if ambito:
-        cases = [c for c in cases if c.get("ambito", "extranjeria") == ambito]
-    return cases
-
-
-def match_case(text: str, cases: list[dict]) -> Optional[str]:
-    """Caso cuyas señales aparecen más veces en el texto (None si ninguna)."""
-    t = (text or "").lower()
-    best, best_hits = None, 0
-    for c in cases:
-        terms = [x.lower() for x in c.get("signals", [])] + c["id"].split("_")
-        hits = sum(1 for term in terms if len(term) > 2 and term in t)
-        if hits > best_hits:
-            best, best_hits = c["id"], hits
-    return best
 
 
 class GraphState(TypedDict, total=False):
@@ -68,79 +43,19 @@ class GraphState(TypedDict, total=False):
     articulos_clave: List
 
 
-print("--- LOADING EMBEDDINGS AND CHROMA (STARTUP) ---")
-_embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL, model_kwargs={"device": "cpu"})
-_db = Chroma(persist_directory=CHROMA_PATH, embedding_function=_embeddings)
+def make_embeddings():
+    from langchain_huggingface import HuggingFaceEmbeddings
+
+    return HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL, model_kwargs={"device": "cpu"})
 
 
-@lru_cache(maxsize=2)
-def get_llm(json_mode: bool = False) -> ChatOllama:
-    kwargs = {"format": "json"} if json_mode else {}
-    # Ollama usa por defecto una ventana de contexto pequeña: con varios artículos + perfil
-    # el prompt se recorta y la respuesta sale cortada o mezclada.
-    return ChatOllama(
-        base_url=OLLAMA_BASE_URL, model=LLM_MODEL, temperature=0,
-        num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "16384")), **kwargs,
-    )
+@lru_cache(maxsize=1)
+def get_db():
+    """Chroma se abre la primera vez que se usa (los tests pueden sustituir make_embeddings)."""
+    from langchain_chroma import Chroma
 
-
-# ---------------------------------------------------------------------------
-# Preguntas de perfil por ámbito
-# ---------------------------------------------------------------------------
-ONBOARDING_QUESTIONS = {
-    "extranjeria": {
-        "tiempo_residencia": "¿Cuánto tiempo llevas viviendo de manera continuada en España? (Ej: 2 años, 6 meses)",
-        "situacion_geografica": "¿Actualmente te encuentras en España o fuera de España?",
-        "tipo_autorizacion": "¿Qué autorización de residencia tienes ahora y cuándo caduca tu TIE? (Ej: residencia temporal no lucrativa, reagrupación familiar, trabajo por cuenta ajena, cuenta propia, arraigo, estudiante, larga duración… o 'ninguna')",
-        "asilo_pendiente": "¿Tienes algún trámite de asilo o protección internacional pendiente? (Sí/No)",
-        "vinculos_familiares": "¿Tienes cónyuge, pareja registrada o familiares de primer grado que sean residentes legales en España? (Sí/No)",
-        "informe_integracion": "¿Cuentas con un informe favorable de integración social emitido por tu Comunidad Autónoma? (Sí/No)",
-        "solvencia_economica": "¿Puedes demostrar que tienes medios económicos equivalentes al 100% del IPREM o que tus familiares los tienen? (Sí/No)",
-        "nivel_educativo": "¿Estás matriculado o te comprometes a cursar Bachillerato, FP, certificados profesionales de nivel 2 o 3, o formaciones promovidas por SEPE?",
-        "limitacion_laboral": "Si estudias, ¿tu trabajo será máximo 30 horas semanales? (Sí/No)",
-        "oferta_empleo": "¿Tienes una oferta de empleo en España con contrato firmado que cumpla el SMI? (Sí/No)",
-        "situacion_empleo": "¿El puesto de trabajo está en el catálogo de ocupaciones de difícil cobertura o el empleador tiene certificado del SEPE? (Sí/No)",
-        "perfil_empleador": "¿El empleador está al corriente de obligaciones tributarias y de Seguridad Social? (Sí/No)",
-        "cualificacion_profesional": "¿Posees la titulación o capacitación legal requerida para la profesión específica del contrato? (Sí/No)",
-        "antecedentes_penales": "¿Tienes antecedentes penales en España o en tu país de residencia de los últimos 5 años? (Sí/No)",
-        "seguridad_salud_publica": "¿Representas algún riesgo para la seguridad, orden público o salud pública? (Sí/No)",
-        "documentacion_viaje": "¿Posees un pasaporte o título de viaje válido y en vigor? (Sí/No)",
-    },
-    "homologacion": {
-        "hom_titulo": "¿Qué título universitario tienes (Grado/licenciatura, Máster o Doctorado), de qué carrera y en qué país lo obtuviste? ¿Lo terminaste o son estudios parciales?",
-        "hom_objetivo": "¿Para qué lo necesitas? (a) ejercer una profesión regulada en España (médico, enfermería, ingeniería, maestro, abogacía…), (b) que se reconozca tu nivel académico (oposiciones, empleo, doctorado…), o (c) continuar los estudios en una universidad española.",
-        "hom_idioma": "¿Tu país tiene el español como lengua oficial? Si no, ¿tienes un certificado de español B2 o superior (DELE, SIELE…)?",
-        "hom_solicitud_previa": "¿Ya presentaste antes una solicitud de homologación o equivalencia de este título? Si es así, ¿en qué fecha?",
-        "hom_preferente": "¿Estás en alguna de estas situaciones? Refugio o razones humanitarias, protección temporal, precontrato de trabajo altamente cualificado o de investigación, o admisión en un Máster oficial en España. (Indica cuál o escribe 'ninguna')",
-    },
-}
-
-# Artículos del RD 1155/2024 que regulan la renovación según el tipo de autorización.
-# El orden importa: se usa la primera coincidencia.
-RENOVACION_ARTICULOS = [
-    (("larga duración-ue", "larga duracion-ue", "larga duración ue", "ue de larga"), ["Artículo 178", "Artículo 209"]),
-    (("larga duración", "larga duracion", "permanente"), ["Artículo 185", "Artículo 209"]),
-    (("no lucrativa",), ["Artículo 64", "Artículo 209"]),
-    (("reagrupa", "familiar"), ["Artículo 71", "Artículo 209"]),
-    (("cuenta propia", "autónom", "autonom"), ["Artículo 86", "Artículo 87", "Artículo 209"]),
-    (("temporada",), ["Artículo 112", "Artículo 209"]),
-    (("cuenta ajena", "trabajo", "arraigo"), ["Artículo 80", "Artículo 81", "Artículo 209"]),
-]
-
-
-def articulos_renovacion(tipo: str) -> List[str]:
-    t = (tipo or "").lower()
-    for claves, arts in RENOVACION_ARTICULOS:
-        if any(k in t for k in claves):
-            return arts
-    return ["Artículo 209"]
-
-
-HOMOLOGACION_RE = re.compile(
-    r"homolog|equivalen|convalid|t[ií]tulo universitario|naric|aneca|meces|"
-    r"1074/2026|889/2022|reconocimiento (?:del|de mi) t[ií]tulo|profesi[oó]n regulada",
-    re.IGNORECASE,
-)
+    print("--- LOADING EMBEDDINGS AND CHROMA ---")
+    return Chroma(persist_directory=CHROMA_PATH, embedding_function=make_embeddings())
 
 
 def route(state: GraphState) -> GraphState:
@@ -148,7 +63,7 @@ def route(state: GraphState) -> GraphState:
     profile = state.get("user_profile") or {}
     question = (state.get("question") or "").strip()
     if not profile.get("ambito"):
-        profile["ambito"] = "homologacion" if HOMOLOGACION_RE.search(question) else "extranjeria"
+        profile["ambito"] = tramites.detectar_ambito(question) or "extranjeria"
         if question:
             profile["consulta_inicial"] = question
         print(f"---ROUTE: ámbito = {profile['ambito']}---")
@@ -166,9 +81,10 @@ def onboarding(state: GraphState) -> GraphState:
     if next_key:
         prefix = ""
         if next_key == keys[0]:
+            sobre = {"homologacion": " sobre tu título", "nacionalidad": " sobre tu caso de nacionalidad"}
             prefix = (
-                "Bienvenido. Antes de responderte necesito unos datos"
-                + (" sobre tu título. " if profile.get("ambito") == "homologacion" else ". ")
+                f"Antes de responderte necesito {len(keys)} datos{sobre.get(profile.get('ambito'), '')} "
+                "(solo se usan durante esta sesión). "
             )
         return {
             "next_question": prefix + questions[next_key],
@@ -230,7 +146,7 @@ def recommend_paths(state: GraphState) -> GraphState:
         )
     if ambito == "homologacion":
         principal = normativa.norma_principal(profile)
-        anexo = _db.get(where={"$and": [{"norma_id": principal}, {"articulo": "Anexo"}]})
+        anexo = get_db().get(where={"$and": [{"norma_id": principal}, {"articulo": "Anexo"}]})
         anexo_txt = " ".join(d.replace("passage: ", "", 1) for d in anexo["documents"])[:12000]
         extra += (
             "CONTEXTO NORMATIVO:\n"
@@ -239,6 +155,11 @@ def recommend_paths(state: GraphState) -> GraphState:
             + "\nRegla: profesión regulada -> homologacion_titulo; solo nivel académico -> equivalencia_titulo; "
             "estudios sin terminar o seguir estudiando -> convalidacion_estudios.\n"
         )
+
+    regla = tramites.vias_sugeridas_por_perfil(ambito, profile)
+    if regla:
+        extra += f"Según el perfil, la vía principal es '{regla}' (ya presentó la solicitud o no).\n"
+        sugerido = sugerido or regla
 
     prompt = PromptTemplate(
         template="""Eres un asistente experto en trámites en España.
@@ -252,7 +173,8 @@ PERFIL DEL USUARIO:
 
 Devuelve ÚNICAMENTE JSON válido con:
 {{"results": [{{"case_id": "...", "case_name": "...", "eligible": "yes"|"no"|"unknown",
-  "confidence": 0-1, "why": ["..."], "pros": ["..."], "cons": ["..."], "missing": ["..."]}}],
+  "confidence": 0-1, "why": ["..."], "pros": ["..."], "cons": ["..."], "missing": ["..."],
+  "resumen_tabla": {{"encaje": "frase de 3-8 palabras", "ventaja": "3-8 palabras", "inconveniente": "3-8 palabras"}}}}],
   "ranking": ["case_id de la mejor opción", "segunda", "..."],
   "recommended": {{"case_id": "...", "case_name": "...", "reason": "...",
                    "vs_others": "por qué es mejor que las demás opciones viables"}}}}
@@ -292,7 +214,11 @@ Reglas:
     lines = ["**Diagnóstico inicial** (según tus respuestas)\n"]
     if ambito == "homologacion":
         lines.append(f"🗓️ {normativa.contexto_temporal(profile)}\n")
-    lines.append("### Opciones posibles (de más a menos conveniente)\n")
+    if results:
+        lines.append("### Cuadro comparativo\n")
+        lines.append(tabla_comparativa(results, rec.get("case_id")))
+        lines.append("")
+    lines.append("### Detalle de cada opción (de más a menos conveniente)\n")
     for n, r in enumerate(results, 1):
         icon = {"yes": "✅", "no": "❌"}.get(r.get("eligible"), "❓")
         lines.append(f"**{n}. {icon} {r.get('case_name') or r['case_id']}** (id: `{r['case_id']}`)")
@@ -313,6 +239,31 @@ Reglas:
     return {"eligibility": data, "next_question": "\n".join(lines), "next_key": "chosen_path", "waiting_for_query": False}
 
 
+ESTADO = {"yes": "✅ Encaja", "no": "❌ No encaja"}
+
+
+def _celda(texto) -> str:
+    return str(texto or "—").replace("|", "/").replace("\n", " ").strip() or "—"
+
+
+def tabla_comparativa(results: List[dict], mejor: Optional[str] = None) -> str:
+    """Tabla Markdown con todas las vías evaluadas (se reutiliza en el informe)."""
+    filas = [
+        "| # | Vía | ¿Encaja contigo? | Ventaja principal | Inconveniente principal | Te falta |",
+        "|---|---|---|---|---|---|",
+    ]
+    for n, r in enumerate(results, 1):
+        t = r.get("resumen_tabla") or {}
+        nombre = (r.get("case_name") or r["case_id"]) + (" ⭐" if r["case_id"] == mejor else "")
+        estado = ESTADO.get(r.get("eligible"), "❓ Falta información")
+        encaje = f"{estado}: {t['encaje']}" if t.get("encaje") else estado
+        ventaja = t.get("ventaja") or (r.get("pros") or ["—"])[0]
+        incon = t.get("inconveniente") or (r.get("cons") or ["—"])[0]
+        falta = "; ".join((r.get("missing") or [])[:2]) or "Nada"
+        filas.append(f"| {n} | {_celda(nombre)} | {_celda(encaje)} | {_celda(ventaja)} | {_celda(incon)} | {_celda(falta)} |")
+    return "\n".join(filas)
+
+
 def prepare_question(state: GraphState) -> GraphState:
     """Convierte la elección de vía en una pregunta para el RAG, incluyendo la consulta inicial."""
     print("---PREPARE QUESTION---")
@@ -329,7 +280,10 @@ def prepare_question(state: GraphState) -> GraphState:
 
     if not question or question == chosen:
         case = next((c for c in load_cases(ambito) if c["id"] == chosen), {"name": chosen, "signals": []})
-        norma = "la normativa de homologación aplicable" if ambito == "homologacion" else "el Reglamento de Extranjería"
+        norma = {
+            "homologacion": "la normativa de homologación aplicable",
+            "nacionalidad": "el Código Civil, el RD 1004/2015 y la Orden JUS/1625/2016",
+        }.get(ambito, "el Reglamento de Extranjería")
         inicial = profile.pop("consulta_inicial", "")
         auto_q = (
             f"Genera un checklist y pasos concretos para el trámite «{case['name']}» según {norma}, "
@@ -343,12 +297,9 @@ def prepare_question(state: GraphState) -> GraphState:
             auto_q += f" Lo que el usuario escribió al empezar (úsalo como contexto): «{inicial}»."
             if match_case(inicial, load_cases(ambito)) in (None, chosen):
                 search = f"{inicial}. {search}"
-        claves: List = []
-        if ambito == "homologacion":
-            claves = normativa.articulos_clave(chosen, profile)
+        claves = tramites.claves_para(chosen, profile)
         if chosen == "renovacion_tie":
             tipo = profile.get("tipo_autorizacion", "")
-            claves = [("RD_1155_2024", a) for a in articulos_renovacion(tipo)]
             auto_q += (
                 f" El usuario tiene esta autorización: «{tipo or 'no indicada'}». Usa SOLO los artículos de renovación "
                 f"que correspondan a ese tipo ({', '.join(a for _, a in claves)}); no apliques reglas de otros tipos de autorización."
@@ -395,7 +346,7 @@ def get_articulos(pares, max_por_articulo: int = 4) -> List[Document]:
     """Trae del índice los fragmentos de los artículos indicados, en el orden pedido."""
     docs: List[Document] = []
     for norma_id, articulo in pares:
-        res = _db.get(where={"$and": [{"norma_id": norma_id}, {"articulo": articulo}]})
+        res = get_db().get(where={"$and": [{"norma_id": norma_id}, {"articulo": articulo}]})
         trozos = sorted(zip(res["ids"], res["documents"], res["metadatas"]), key=lambda t: _chunk_order(t[0]))
         docs += [Document(page_content=d, metadata=md) for _, d, md in trozos[:max_por_articulo]]
     return docs
@@ -407,9 +358,10 @@ def retrieve(state: GraphState) -> GraphState:
     search = state.get("search_query") or question
     profile = state.get("user_profile") or {}
     ambito = profile.get("ambito", "extranjeria")
-    # Una pregunta suelta sobre homologación dentro de una conversación de extranjería
-    if ambito != "homologacion" and HOMOLOGACION_RE.search(question):
-        ambito = "homologacion"
+    # Una pregunta suelta de otro trámite dentro de la conversación (p. ej. homologación en extranjería)
+    otro = tramites.detectar_ambito(question)
+    if otro and otro != ambito and not state.get("articulos_clave"):
+        ambito = otro
 
     documents: List[Document] = []
     if state.get("articulos_clave"):
@@ -424,20 +376,27 @@ def retrieve(state: GraphState) -> GraphState:
         else:
             articulo = f"Disposición {m.group(3).lower()} {m.group(4).lower()}"
         print(f"---SMART RETRIEVAL: {articulo}---")
-        res = _db.get(where=build_where(ambito, profile, articulo))
+        res = get_db().get(where=build_where(ambito, profile, articulo))
         documents += [Document(page_content=d, metadata=md) for d, md in zip(res["documents"], res["metadatas"])]
+
+    # Pregunta libre después de elegir vía: se añaden también los artículos clave de esa vía
+    # (pocos fragmentos de cada uno) detrás de la búsqueda semántica.
+    extra_via: List[Document] = []
+    chosen = profile.get("chosen_path")
+    if not state.get("articulos_clave") and chosen and ambito == profile.get("ambito"):
+        extra_via = get_articulos(tramites.claves_para(chosen, profile), max_por_articulo=2)
 
     exact = documents
     vector: List[Document] = []
     if len(exact) < 3:
-        vector = _db.similarity_search(f"query: {search}", k=10, filter=build_where(ambito, profile))
+        vector = get_db().similarity_search(f"query: {search}", k=10, filter=build_where(ambito, profile))
         # En transición, prioriza la norma vigente en la fecha de la consulta (sort estable)
         normas = normativa.normas_para_busqueda(ambito, profile) or []
         if normas:
             vector.sort(key=lambda d: normas.index(d.metadata["norma_id"]) if d.metadata.get("norma_id") in normas else 99)
 
     seen, documents = set(), []
-    for d in exact + vector:  # las referencias explícitas van primero
+    for d in exact + vector + extra_via:  # las referencias explícitas van primero
         if d.page_content not in seen:
             seen.add(d.page_content)
             documents.append(d)
@@ -481,6 +440,45 @@ def _source_label(d: Document) -> str:
     return f"{d.metadata.get('norma', d.metadata.get('source', ''))} · {d.metadata.get('articulo', '?')}"
 
 
+MESES = {m: i for i, m in enumerate(
+    ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+     "septiembre", "octubre", "noviembre", "diciembre"], 1)}
+
+
+def fecha_en_texto(texto: str) -> Optional[date]:
+    """Extrae una fecha de una respuesta libre: 15/10/2026, 2026-10-15, 'octubre de 2026' o 'hace 2 meses'."""
+    t = (texto or "").lower()
+    if m := re.search(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", t):
+        d, mth, y = map(int, m.groups())
+        return date(y, mth, d)
+    if m := re.search(r"(\d{4})-(\d{2})-(\d{2})", t):
+        return date(*map(int, m.groups()))
+    if m := re.search(r"(" + "|".join(MESES) + r")\s+(?:de\s+|del\s+)?(\d{4})", t):
+        return date(int(m.group(2)), MESES[m.group(1)], 1)
+    numeros = {"un": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6,
+               "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12}
+    if m := re.search(r"hace\s+(\d+|" + "|".join(numeros) + r")\s+mes", t):
+        n = int(m.group(1)) if m.group(1).isdigit() else numeros[m.group(1)]
+        h = normativa.hoy()
+        total = h.year * 12 + (h.month - 1) - n
+        return date(total // 12, total % 12 + 1, min(h.day, 28))
+    return None
+
+
+def contexto_fecha_solicitud(texto: str) -> str:
+    """Solo aritmética: cuánto tiempo ha pasado desde la fecha que dio el usuario.
+    Los plazos legales los debe sacar el modelo del CONTEXTO (BOE)."""
+    try:
+        f = fecha_en_texto(texto)
+    except ValueError:
+        f = None
+    if not f:
+        return ""
+    dias = (normativa.hoy() - f).days
+    return (f"FECHAS (calculadas): solicitud presentada aprox. el {f:%d/%m/%Y}; han pasado {dias} días "
+            f"(unos {dias // 30} meses). Compara este tiempo con los plazos que aparezcan en el CONTEXTO.")
+
+
 def generate(state: GraphState) -> GraphState:
     print("---GENERATE---")
     question, documents = state["question"], state["documents"]
@@ -499,6 +497,8 @@ def generate(state: GraphState) -> GraphState:
     if any(d.metadata.get("ambito") == "homologacion" for d in documents):
         ambito = "homologacion"
     hechos = normativa.contexto_homologacion(profile) if ambito == "homologacion" else ""
+    if ambito == "nacionalidad":
+        hechos = contexto_fecha_solicitud(profile.get("nac_estado", ""))
 
     prompt = PromptTemplate(
         template="""Eres un asistente de orientación sobre trámites en España. Fecha de hoy: {fecha}.
