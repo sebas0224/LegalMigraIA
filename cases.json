@@ -14,7 +14,7 @@
       ],
       "required_profile_fields": [
         "tiempo_residencia",
-        "informe_integracion",
+        "vinculos_familiares",
         "oferta_empleo",
         "solvencia_economica"
       ]
@@ -33,8 +33,7 @@
       ],
       "required_profile_fields": [
         "tiempo_residencia",
-        "nivel_educativo",
-        "limitacion_laboral"
+        "estudios"
       ]
     },
     {
@@ -51,8 +50,8 @@
       ],
       "required_profile_fields": [
         "oferta_empleo",
-        "perfil_empleador",
-        "cualificacion_profesional"
+        "cualificacion_profesional",
+        "situacion_geografica"
       ]
     },
     {
@@ -120,6 +119,62 @@
       "required_profile_fields": [
         "hom_titulo",
         "hom_objetivo"
+      ]
+    },
+    {
+      "id": "estancia_estudios",
+      "name": "Estancia de larga duración por estudios",
+      "ambito": "extranjeria",
+      "signals": [
+        "estudiar",
+        "estudios",
+        "máster",
+        "grado",
+        "universidad",
+        "estudiante",
+        "visado de estudios",
+        "movilidad"
+      ],
+      "required_profile_fields": [
+        "estudios",
+        "situacion_geografica",
+        "solvencia_economica",
+        "documentacion_viaje"
+      ]
+    },
+    {
+      "id": "nacionalidad_residencia",
+      "name": "Solicitar la nacionalidad española por residencia",
+      "ambito": "nacionalidad",
+      "signals": [
+        "solicitar nacionalidad",
+        "requisitos nacionalidad",
+        "años de residencia",
+        "DELE",
+        "CCSE"
+      ],
+      "required_profile_fields": [
+        "nac_via",
+        "nac_pais",
+        "nac_tiempo",
+        "nac_examenes"
+      ]
+    },
+    {
+      "id": "seguimiento_nacionalidad",
+      "name": "Seguimiento de una solicitud de nacionalidad ya presentada",
+      "ambito": "nacionalidad",
+      "signals": [
+        "ya presenté",
+        "en trámite",
+        "no me han dicho nada",
+        "estado del expediente",
+        "plazo",
+        "silencio",
+        "resolución"
+      ],
+      "required_profile_fields": [
+        "nac_estado"
       ]
     }
   ]

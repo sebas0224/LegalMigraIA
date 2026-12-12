@@ -10,7 +10,7 @@ from typing import Dict, List, Optional
 
 import markdown
 
-from graph_es import AVISO_LEGAL, ONBOARDING_QUESTIONS, load_cases
+from graph_es import AMBITOS, AVISO_LEGAL, ONBOARDING_QUESTIONS, load_cases, tabla_comparativa
 
 
 def _pregunta(ambito: str, key: str) -> str:
@@ -26,7 +26,7 @@ def build_report_md(
     fecha: date,
 ) -> str:
     ambito = profile.get("ambito", "extranjeria")
-    tramite = "Homologación de títulos universitarios" if ambito == "homologacion" else "Extranjería"
+    tramite = AMBITOS.get(ambito, ambito)
     casos = {c["id"]: c["name"] for c in load_cases(ambito)}
     elegido = profile.get("chosen_path", "")
 
@@ -48,15 +48,19 @@ def build_report_md(
 
     out.append("## 2. Caminos posibles")
     results = (eligibility or {}).get("results") or []
+    rec = (eligibility or {}).get("recommended") or {}
     if not results:
         out.append("\n_No hay diagnóstico de opciones en esta conversación._\n")
+    else:
+        out.append("\n### Cuadro comparativo\n")
+        out.append(tabla_comparativa(results, rec.get("case_id")))
+        out.append("\n### Detalle de cada camino")
     for n, r in enumerate(results, 1):
         estado = {"yes": "✅ Cumple", "no": "❌ No cumple"}.get(r.get("eligible"), "❓ Falta información")
-        out.append(f"\n### {n}. {r.get('case_name') or casos.get(r['case_id'], r['case_id'])} — {estado}")
+        out.append(f"\n#### {n}. {r.get('case_name') or casos.get(r['case_id'], r['case_id'])} — {estado}")
         for label, key in (("Por qué", "why"), ("Ventajas", "pros"), ("Inconvenientes", "cons"), ("Falta confirmar", "missing")):
             if r.get(key):
                 out.append(f"- **{label}:** " + "; ".join(r[key]))
-    rec = (eligibility or {}).get("recommended") or {}
     if rec.get("case_id"):
         out.append(f"\n**⭐ Mejor opción:** {rec.get('case_name') or casos.get(rec['case_id'], rec['case_id'])}")
         if rec.get("reason"):

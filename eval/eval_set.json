@@ -1,0 +1,140 @@
+{
+  "_comentario": "Batería de evaluación. 'articulos' = lo que debe recuperar el RAG; 'debe_mencionar' = frases que deben aparecer en la respuesta (sin distinguir mayúsculas ni tildes). 'verificado' indica de dónde sale la respuesta esperada; 'validado_abogado' debe pasar a true cuando lo revise un profesional.",
+  "items": [
+    {
+      "id": "ext-01", "ambito": "extranjeria", "via": "renovacion_tie",
+      "perfil": {"tipo_autorizacion": "residencia temporal y trabajo por cuenta ajena, caduca en marzo de 2027", "situacion_geografica": "En España"},
+      "articulos": [["RD_1155_2024", "Artículo 80"], ["RD_1155_2024", "Artículo 81"]],
+      "debe_mencionar": ["dos meses", "tres meses", "cuatro años"],
+      "verificado": "Texto del RD 1155/2024, arts. 80 y 81", "validado_abogado": false
+    },
+    {
+      "id": "ext-02", "ambito": "extranjeria", "via": "renovacion_tie",
+      "perfil": {"tipo_autorizacion": "estancia por estudios de máster", "situacion_geografica": "En España"},
+      "articulos": [["RD_1155_2024", "Artículo 55"]],
+      "debe_mencionar": ["tres meses"],
+      "verificado": "Texto del RD 1155/2024, art. 55", "validado_abogado": false
+    },
+    {
+      "id": "ext-03", "ambito": "extranjeria", "via": "renovacion_tie",
+      "pregunta": "Si me renuevan la autorización de trabajo por cuenta ajena, ¿en cuánto tiempo tengo que pedir la tarjeta TIE?",
+      "perfil": {"tipo_autorizacion": "cuenta ajena"},
+      "articulos": [["RD_1155_2024", "Artículo 81"]],
+      "debe_mencionar": ["un mes"],
+      "verificado": "Texto del RD 1155/2024, arts. 81 y 209", "validado_abogado": false
+    },
+    {
+      "id": "ext-04", "ambito": "extranjeria", "via": "estancia_estudios",
+      "pregunta": "Con una autorización de estancia por estudios, ¿cuántas horas a la semana puedo trabajar?",
+      "perfil": {"estudios": "máster universitario", "situacion_geografica": "En España"},
+      "articulos": [["RD_1155_2024", "Artículo 57"]],
+      "debe_mencionar": ["treinta horas"],
+      "verificado": "Texto del RD 1155/2024, art. 57", "validado_abogado": false
+    },
+    {
+      "id": "ext-05", "ambito": "extranjeria", "via": "estancia_estudios",
+      "perfil": {"estudios": "máster universitario en Madrid", "situacion_geografica": "Fuera de España, en Colombia"},
+      "articulos": [["RD_1155_2024", "Artículo 34"], ["RD_1155_2024", "Artículo 35"]],
+      "debe_mencionar": ["visado", "un mes"],
+      "verificado": "Texto del RD 1155/2024, arts. 34-36", "validado_abogado": false
+    },
+    {
+      "id": "ext-06", "ambito": "extranjeria", "via": "estancia_estudios",
+      "perfil": {"estudios": "grado universitario", "situacion_geografica": "En España, con estancia de turista"},
+      "articulos": [["RD_1155_2024", "Artículo 52"], ["RD_1155_2024", "Artículo 53"], ["RD_1155_2024", "Artículo 54"]],
+      "debe_mencionar": ["estudios"],
+      "verificado": "Texto del RD 1155/2024, arts. 52-55", "validado_abogado": false
+    },
+    {
+      "id": "ext-07", "ambito": "extranjeria", "via": "renovacion_tie",
+      "perfil": {"tipo_autorizacion": "residencia temporal no lucrativa", "situacion_geografica": "En España"},
+      "articulos": [["RD_1155_2024", "Artículo 64"]],
+      "debe_mencionar": ["tres meses"],
+      "verificado": "Texto del RD 1155/2024, art. 64", "validado_abogado": false
+    },
+    {
+      "id": "ext-08", "ambito": "extranjeria", "via": "arraigo_formacion",
+      "pregunta": "¿Con cuánta antelación debo pedir el arraigo socioformativo si mis estudios empiezan más adelante?",
+      "perfil": {"estudios": "FP de grado medio", "tiempo_residencia": "2 años"},
+      "articulos": [["RD_1155_2024", "Artículo 127"]],
+      "debe_mencionar": ["dos meses"],
+      "verificado": "Texto del RD 1155/2024, art. 127", "validado_abogado": false
+    },
+    {
+      "id": "hom-01", "ambito": "homologacion", "via": "homologacion_titulo", "fecha": "2027-02-01",
+      "perfil": {"hom_titulo": "Grado en Enfermería, Marruecos", "hom_objetivo": "a) ejercer de enfermera", "hom_idioma": "No, tengo B1", "hom_solicitud_previa": "No", "hom_preferente": "ninguna"},
+      "articulos": [["RD_1074_2026", "Artículo 11"], ["RD_1074_2026", "Artículo 13"]],
+      "debe_mencionar": ["B2", "seis meses"],
+      "verificado": "Texto del RD 1074/2026, arts. 11 y 13", "validado_abogado": false
+    },
+    {
+      "id": "hom-02", "ambito": "homologacion", "via": "homologacion_titulo", "fecha": "2027-02-01",
+      "pregunta": "Si me conceden la homologación condicionada a una prueba, ¿cuánto tiempo tengo para superarla?",
+      "perfil": {"hom_titulo": "Medicina, Perú", "hom_objetivo": "a) ejercer de médico", "hom_idioma": "Sí, Perú", "hom_solicitud_previa": "No", "hom_preferente": "ninguna"},
+      "articulos": [["RD_1074_2026", "Artículo 14"]],
+      "debe_mencionar": ["cinco años"],
+      "verificado": "Texto del RD 1074/2026, art. 14", "validado_abogado": false
+    },
+    {
+      "id": "hom-03", "ambito": "homologacion", "via": "homologacion_titulo", "fecha": "2027-01-20",
+      "perfil": {"hom_titulo": "Ingeniería Industrial, Venezuela", "hom_objetivo": "a) ejercer", "hom_idioma": "Sí", "hom_solicitud_previa": "Sí, en junio de 2026", "hom_preferente": "ninguna"},
+      "articulos": [["RD_1074_2026", "Disposición transitoria única"]],
+      "debe_mencionar": ["treinta días"],
+      "verificado": "Texto del RD 1074/2026, disposición transitoria única", "validado_abogado": false
+    },
+    {
+      "id": "hom-04", "ambito": "homologacion", "via": "equivalencia_titulo", "fecha": "2027-02-01",
+      "pregunta": "¿Puede contar mi experiencia profesional para la equivalencia? ¿Hasta qué porcentaje?",
+      "perfil": {"hom_titulo": "Licenciatura en Economía, Argentina", "hom_objetivo": "b) nivel académico", "hom_idioma": "Sí", "hom_solicitud_previa": "No", "hom_preferente": "ninguna"},
+      "articulos": [["RD_1074_2026", "Artículo 5"]],
+      "debe_mencionar": ["15"],
+      "verificado": "Texto del RD 1074/2026, arts. 5 y 11", "validado_abogado": false
+    },
+    {
+      "id": "hom-05", "ambito": "homologacion", "via": "homologacion_titulo", "fecha": "2026-12-12",
+      "perfil": {"hom_titulo": "Grado en Fisioterapia, Chile", "hom_objetivo": "a) ejercer", "hom_idioma": "Sí", "hom_solicitud_previa": "No", "hom_preferente": "ninguna"},
+      "articulos": [["RD_889_2022", "Artículo 18"]],
+      "debe_mencionar": ["seis meses", "889/2022"],
+      "verificado": "Texto del RD 889/2022, art. 18 (norma vigente antes del 17/01/2027)", "validado_abogado": false
+    },
+    {
+      "id": "nac-01", "ambito": "nacionalidad", "via": "seguimiento_nacionalidad",
+      "perfil": {"nac_estado": "Sí, el 10/10/2026, en tramitación", "nac_via": "residencia", "nac_pais": "Colombia", "nac_tiempo": "2 años con residencia", "nac_examenes": "Exento de DELE, CCSE aprobado"},
+      "articulos": [["RD_1004_2015", "Artículo 11"]],
+      "debe_mencionar": ["un año", "desestimad"],
+      "verificado": "Resumen del texto del BOE del RD 1004/2015, art. 11 (comprobar tras la ingesta)", "validado_abogado": false
+    },
+    {
+      "id": "nac-02", "ambito": "nacionalidad", "via": "nacionalidad_residencia",
+      "pregunta": "¿Qué exámenes tengo que aprobar para pedir la nacionalidad?",
+      "perfil": {"nac_estado": "no la he presentado", "nac_via": "residencia", "nac_pais": "Marruecos", "nac_tiempo": "10 años", "nac_examenes": "no"},
+      "articulos": [["RD_1004_2015", "Artículo 6"]],
+      "debe_mencionar": ["DELE", "CCSE"],
+      "verificado": "Resumen del texto del BOE del RD 1004/2015, art. 6 (comprobar tras la ingesta)", "validado_abogado": false
+    },
+    {
+      "id": "nac-03", "ambito": "nacionalidad", "via": "seguimiento_nacionalidad",
+      "pregunta": "Si me conceden la nacionalidad, ¿cuánto tiempo tengo para jurar?",
+      "perfil": {"nac_estado": "Sí, presentada en 2025", "nac_via": "residencia", "nac_pais": "Perú", "nac_tiempo": "3 años", "nac_examenes": "sí"},
+      "articulos": [["RD_1004_2015", "Artículo 12"]],
+      "debe_mencionar": ["180", "días"],
+      "verificado": "Resumen del texto del BOE del RD 1004/2015, art. 12 (comprobar tras la ingesta)", "validado_abogado": false
+    },
+    {
+      "id": "nac-04", "ambito": "nacionalidad", "via": "nacionalidad_residencia",
+      "pregunta": "¿Cuántos años de residencia necesito para la nacionalidad si soy de Colombia?",
+      "perfil": {"nac_estado": "no la he presentado", "nac_via": "residencia", "nac_pais": "Colombia", "nac_tiempo": "2 años", "nac_examenes": "no"},
+      "articulos": [["CODIGO_CIVIL", "Artículo 22"]],
+      "debe_mencionar": ["dos años"],
+      "verificado": "Código Civil, art. 22 (comprobar tras la ingesta)", "validado_abogado": false
+    },
+    {
+      "id": "nac-05", "ambito": "nacionalidad", "via": "seguimiento_nacionalidad",
+      "pregunta": "¿Cómo puedo consultar en qué estado está mi expediente de nacionalidad?",
+      "perfil": {"nac_estado": "Sí, hace dos meses", "nac_via": "residencia", "nac_pais": "Colombia", "nac_tiempo": "2 años", "nac_examenes": "sí"},
+      "articulos": [["ORDEN_JUS_1625_2016", "Artículo 2"]],
+      "debe_mencionar": ["expediente"],
+      "verificado": "Resumen del texto del BOE de la Orden JUS/1625/2016, art. 2 (comprobar tras la ingesta)", "validado_abogado": false
+    }
+  ]
+}

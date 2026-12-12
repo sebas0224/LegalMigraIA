@@ -1,29 +1,50 @@
+# Uso: docker compose up -d   (la primera vez descarga el modelo y el BOE; tarda)
 services:
-  backend:
-    build: .
-    volumes:
-      - .:/app
-    environment:
-      - OLLAMA_BASE_URL=http://ollama:11434
-    ports:
-      - "8501:8501"
-    depends_on:
-      - ollama
-    networks:
-      - rag-net
-
   ollama:
     image: ollama/ollama:latest
     volumes:
       - ollama_data:/root/.ollama
     ports:
       - "11435:11434"
-    networks:
-      - rag-net
+    # Con GPU NVIDIA, descomenta:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
 
-networks:
-  rag-net:
-    driver: bridge
+  ollama-pull:            # descarga el modelo una vez y termina
+    image: ollama/ollama:latest
+    depends_on: [ollama]
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL:-gpt-oss:20b}"]
+    restart: "no"
+
+  app:
+    build: .
+    env_file: .env
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+    volumes:
+      - chroma_data:/app/chroma_db
+    ports:
+      - "8501:8501"
+    depends_on: [ollama]
+
+  monitor:                # vigilancia diaria del BOE (comparte la base vectorial con la app)
+    build: .
+    env_file: .env
+    command: ["docker/monitor.sh"]
+    environment:
+      - SKIP_INGEST=1
+      - BOE_ESTADO_PATH=/app/estado/boe_estado.json
+      - BOE_INFORME_PATH=/app/estado/novedades_boe.md
+    volumes:
+      - chroma_data:/app/chroma_db
+      - monitor_estado:/app/estado
+    depends_on: [app]
 
 volumes:
   ollama_data:
+  chroma_data:
+  monitor_estado:

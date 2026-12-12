@@ -1,0 +1,2 @@
+# Los scripts de Docker deben conservar saltos de línea Unix aunque se clone en Windows
+*.sh text eol=lf

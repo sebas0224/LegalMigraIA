@@ -1,4 +1,12 @@
 """Modo consola: mismo flujo que la app de Streamlit (perfil -> vía -> respuesta)."""
+
+try:  # carga .env si existe (antes de importar módulos que leen la configuración)
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:
+    pass
+
 import argparse
 
 from graph_es import build_graph
