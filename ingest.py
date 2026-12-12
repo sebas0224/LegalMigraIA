@@ -1,159 +1,225 @@
-## Convierte el PDF del BOE en una base de datos vectorial (Chroma): extrae texto, lo organiza por “secciones” 
-# (artículos/disposiciones), lo parte en chunks, crea embeddings y lo guarda en ./chroma_db para que luego graph_es.py
-# pueda buscar y responder.
+# Convierte los PDFs del BOE listados en sources.json en una base vectorial (Chroma).
+# Cada fragmento lleva metadatos de norma, ámbito y vigencia para que graph_es.py
+# pueda filtrar por trámite (extranjería / homologación) y por fecha.
+#
+# Uso:
+#   python ingest.py            -> indexa todas las normas (sustituye las ya indexadas)
+#   python ingest.py --reset    -> borra la colección completa y la recrea
+#   python ingest.py --only RD_1074_2026
 
-
+import argparse
+import json
+import logging
 import os
 import re
-import fitz
-import logging
 import sys
-from typing import List, Dict, Optional
+from typing import Dict, List, Optional
+
+import pymupdf
 from langchain_core.documents import Document
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_chroma import Chroma
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.StreamHandler(sys.stdout)
-    ]
+    format="%(asctime)s - %(levelname)s - %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
 )
 logger = logging.getLogger(__name__)
 
-PDF_PATH = "BOE-A-2024-24099-consolidado.pdf"
-CHROMA_PATH = "./chroma_db"
+SOURCES_PATH = os.getenv("SOURCES_PATH", "./sources.json")
+CHROMA_PATH = os.getenv("CHROMA_PATH", "./chroma_db")
 EMBEDDING_MODEL = "intfloat/multilingual-e5-large"
 
-class LegalPDFLoader:
-    def __init__(self, file_path: str):
-        self.file_path = file_path
+ORDINALES = (
+    "única|primera|segunda|tercera|cuarta|quinta|sexta|séptima|octava|novena|décima|"
+    "undécima|duodécima|decimotercera|decimocuarta|decimoquinta|decimosexta|"
+    "decimoséptima|decimoctava|decimonovena|vigésima(?:\\s+\\w+)?"
+)
 
-    def load(self) -> List[Document]:
-        logger.info(f"Opening PDF file: {self.file_path}")
-        doc = fitz.open(self.file_path)
-        text = ""
-        total_pages = len(doc)
-        for i, page in enumerate(doc):
-            if i % 10 == 0:
-                logger.info(f"Processing page {i+1}/{total_pages}")
-            text += page.get_text()
-        
-        logger.info("PDF text extraction complete. Parsing structure...")
-        return self._parse_text_to_documents(text)
+# Encabezados reales: empiezan en MAYÚSCULA y terminan con punto ("Artículo 12. Título").
+# Las referencias dentro del texto ("...según el artículo 33.") van en minúscula y se ignoran.
+ARTICLE_RE = re.compile(r"^Artículo\s+(\d+|único)(?:\s+(bis|ter|quater))?\.(?:\s|$)")
+DISPOSITION_RE = re.compile(
+    rf"^Disposición\s+(adicional|transitoria|derogatoria|final)\s+({ORDINALES})\.(?:\s|$)"
+)
+ANNEX_RE = re.compile(r"^(ANEXO|Anexo)(\s+[IVXLC\d]+)?\.?(?:\s|$)")
+TITLE_RE = re.compile(r"^TÍTULO\s+(PRELIMINAR|[IVXLCDM]+)\b")
+CHAPTER_RE = re.compile(r"^CAPÍTULO\s+([IVXLCDM]+|ÚNICO|PRELIMINAR)\b")
+SECTION_RE = re.compile(r"^Sección\s+\d+\.ª")
+# Líneas del índice ("Artículo 4. Requisitos . . . . . 15") y cabeceras/pies de página del BOE
+TOC_RE = re.compile(r"(\.\s){3,}")
+NOISE_RE = re.compile(
+    r"^(BOLETÍN OFICIAL DEL ESTADO|LEGISLACIÓN CONSOLIDADA|Página \d+|Verificable en|https?://)",
+    re.IGNORECASE,
+)
 
-    def _parse_text_to_documents(self, text: str) -> List[Document]:
-        documents = []
-        
-        title_pattern = re.compile(r'(TÍTULO\s+[IVXLCDM]+\.?\s*.*?(?=(?:TÍTULO|CAPÍTULO|Artículo|$)))', re.DOTALL | re.IGNORECASE)
-        chapter_pattern = re.compile(r'(CAPÍTULO\s+[IVXLCDM]+\.?\s*.*?(?=(?:CAPÍTULO|Artículo|$)))', re.DOTALL | re.IGNORECASE)
-        article_pattern = re.compile(r'(Artículo\s+(\d+)\.?\s*.*?(?=(?:Artículo|$)))', re.DOTALL | re.IGNORECASE)
 
-        
-        lines = text.splitlines()
-        current_title = "Preámbulo/Sin Título"
-        current_chapter = "Sin Capítulo"
-        
-        buffer = []
-        
-        section_pattern = r'^(Artículo\s+\d+|Disposición\s+(?:adicional|transitoria|derogatoria|final)(?:\s+única|\s+[ivxlcdm]+|\s+\d+)?)\.?'
-        
-        def save_buffer(buf, title, chap):
-            if not buf:
-                return None
-            content = "\n".join(buf)
-            match = re.search(section_pattern, content, re.IGNORECASE)
-            header = match.group(1) if match else "Sección extra"
-            
-            header = header.strip().rstrip('.')
-            if header.lower().startswith("artículo"):
-                header = "Artículo " + header.split()[-1]
-            elif header.lower().startswith("articulo"):
-                header = "Artículo " + header.split()[-1]
-            elif header.lower().startswith("disposición"):
-                parts = header.split()
-                if len(parts) > 1:
-                    header = "Disposición " + " ".join(parts[1:]).lower()
-                    header = header.capitalize()
-            
-            return Document(
+def load_sources(path: str = SOURCES_PATH) -> List[Dict]:
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)["sources"]
+
+
+def section_label(line: str) -> Optional[str]:
+    """Devuelve la etiqueta normalizada si la línea abre una sección, o None."""
+    m = ARTICLE_RE.match(line)
+    if m:
+        return f"Artículo {m.group(1)}" + (f" {m.group(2)}" if m.group(2) else "")
+    m = DISPOSITION_RE.match(line)
+    if m:
+        return f"Disposición {m.group(1)} {m.group(2)}"
+    m = ANNEX_RE.match(line)
+    if m:
+        return "Anexo" + (m.group(2) or "")
+    return None
+
+
+def parse_text(text: str, source: Dict) -> List[Document]:
+    documents: List[Document] = []
+    current_title, current_chapter = "Preámbulo", "Sin capítulo"
+    label, buffer = "Preámbulo", []
+    heading_lines = 0  # líneas de título/capítulo/sección pendientes de completar
+
+    # En los PDF consolidados del BOE el cuerpo empieza tras "TEXTO CONSOLIDADO";
+    # todo lo anterior es portada e índice.
+    marker = text.find("TEXTO CONSOLIDADO")
+    if marker != -1:
+        head, text = text[:marker], text[marker:]
+        first_line = head.strip().splitlines()[0:4]
+        buffer = [" ".join(l.strip() for l in first_line)]  # título oficial de la norma
+
+    def flush():
+        content = "\n".join(buffer).strip()
+        if label is None or len(content) < 40:
+            return
+        documents.append(
+            Document(
                 page_content=content,
                 metadata={
-                    "source": "BOE-A-2024-24099",
-                    "titulo": title,
-                    "capitulo": chap,
-                    "articulo": header
-                }
+                    "source": source["boe"],
+                    "norma_id": source["id"],
+                    "norma": source["cita"],
+                    "ambito": source["ambito"],
+                    "vigencia_desde": source.get("vigencia_desde", ""),
+                    "vigencia_hasta": source.get("vigencia_hasta", ""),
+                    "titulo": current_title[:200],
+                    "capitulo": current_chapter[:200],
+                    "articulo": label,
+                },
             )
+        )
 
-        for line in lines:
-            line = line.strip()
-            if not line:
-                continue
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or NOISE_RE.match(line) or TOC_RE.search(line) or line.isdigit():
+            continue
 
-            if re.match(r'^TÍTULO\s+[IVXLCDM]+', line, re.IGNORECASE):
-                doc = save_buffer(buffer, current_title, current_chapter)
-                if doc: documents.append(doc)
-                buffer = []
-                current_title = line
-                current_chapter = "Sin Capítulo"
-            
-            elif re.match(r'^CAPÍTULO\s+[IVXLCDM]+', line, re.IGNORECASE):
-                doc = save_buffer(buffer, current_title, current_chapter)
-                if doc: documents.append(doc)
-                buffer = []
+        if TITLE_RE.match(line):
+            flush()
+            buffer, label, heading_lines = [], None, 1
+            current_title, current_chapter = line, "Sin capítulo"
+            continue
+        if CHAPTER_RE.match(line) or SECTION_RE.match(line):
+            flush()
+            if CHAPTER_RE.match(line):
                 current_chapter = line
-                
-            elif re.match(section_pattern, line, re.IGNORECASE):
-                doc = save_buffer(buffer, current_title, current_chapter)
-                if doc: documents.append(doc)
-                buffer = [line]
             else:
-                buffer.append(line)
-        
-        doc = save_buffer(buffer, current_title, current_chapter)
-        if doc: documents.append(doc)
+                current_chapter = f"{current_chapter.split(' | ')[0]} | {line}"
+            buffer, label, heading_lines = [], None, 1
+            continue
 
-        logger.info(f"Parsed {len(documents)} articles/sections.")
-        return documents
-
-def ingest():
-    logger.info("Starting ingestion process...")
-    loader = LegalPDFLoader(PDF_PATH)
-    raw_documents = loader.load()
-    logger.info(f"Loaded {len(raw_documents)} raw article documents.")
-
-    text_splitter = RecursiveCharacterTextSplitter(
-        chunk_size=1000,
-        chunk_overlap=200,
-        length_function=len,
-    )
-    
-    documents = text_splitter.split_documents(raw_documents)
-    logger.info(f"Split into {len(documents)} chunks.")
-
-    logger.info(f"Initializing Embeddings model: {EMBEDDING_MODEL}")
-    embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL, model_kwargs={'device': 'cpu'})
-
-    for doc in documents:
-        art_title = doc.metadata.get('articulo', '')
-        if art_title and not doc.page_content.startswith(art_title):
-            doc.page_content = f"passage: {art_title}. {doc.page_content}"
+        new_label = section_label(line)
+        if new_label:
+            flush()
+            label, buffer, heading_lines = new_label, [line], 0
+        elif label is None and heading_lines < 4:
+            # Continuación del nombre del título/capítulo (ocupa varias líneas en el PDF)
+            if current_chapter == "Sin capítulo":
+                current_title += " " + line
+            else:
+                current_chapter += " " + line
+            heading_lines += 1
         else:
-            doc.page_content = f"passage: {doc.page_content}"
+            if label is None:
+                label = "Texto sin artículo"
+            buffer.append(line)
+    flush()
 
-    logger.info(f"Indexing to ChromaDB at {CHROMA_PATH}...")
-    if os.path.exists(CHROMA_PATH):
-        logger.info("Existing ChromaDB found. Appending/Updating...")
-        
-    db = Chroma.from_documents(
-        documents,
-        embeddings,
-        persist_directory=CHROMA_PATH
-    )
-    logger.info("Ingestion Complete successfully.")
+    # Entradas del índice que ocupan varias líneas: quedan como secciones casi vacías
+    # con la misma etiqueta que la sección real. Se descartan.
+    labels = [d.metadata["articulo"] for d in documents]
+    documents = [
+        d for d in documents
+        if not (len(d.page_content.split("\n", 1)[-1]) < 120 and labels.count(d.metadata["articulo"]) > 1)
+    ]
+
+    # Si un artículo aparece dos veces (p. ej. ley + reglamento en el mismo PDF),
+    # se distinguen añadiendo un sufijo en el orden de aparición.
+    counts: Dict[str, int] = {}
+    for d in documents:
+        lab = d.metadata["articulo"]
+        counts[lab] = counts.get(lab, 0) + 1
+        d.metadata["seccion_n"] = counts[lab]
+    return documents
+
+
+def load_pdf(source: Dict) -> List[Document]:
+    logger.info(f"[{source['id']}] Abriendo {source['file']}")
+    with pymupdf.open(source["file"]) as doc:
+        text = "\n".join(page.get_text() for page in doc)
+    docs = parse_text(text, source)
+    logger.info(f"[{source['id']}] {len(docs)} artículos/disposiciones detectados")
+    return docs
+
+
+def chunk(documents: List[Document]) -> List[Document]:
+    splitter = RecursiveCharacterTextSplitter(chunk_size=1200, chunk_overlap=150)
+    chunks = splitter.split_documents(documents)
+    for c in chunks:
+        header = f"{c.metadata['norma']} - {c.metadata['articulo']}"
+        # Prefijo requerido por los modelos e5 + encabezado para que cada trozo sea autocontenido
+        c.page_content = f"passage: {header}. {c.page_content}"
+    return chunks
+
+
+def chunk_ids(chunks: List[Document]) -> List[str]:
+    ids, per_section = [], {}
+    for c in chunks:
+        key = f"{c.metadata['norma_id']}::{c.metadata['articulo']}::{c.metadata['seccion_n']}"
+        per_section[key] = per_section.get(key, 0) + 1
+        ids.append(f"{key}::{per_section[key]}")
+    return ids
+
+
+def ingest(reset: bool = False, only: Optional[List[str]] = None):
+    from langchain_chroma import Chroma
+    from langchain_huggingface import HuggingFaceEmbeddings
+
+    sources = [s for s in load_sources() if not only or s["id"] in only]
+    embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL, model_kwargs={"device": "cpu"})
+    db = Chroma(persist_directory=CHROMA_PATH, embedding_function=embeddings)
+
+    if reset:
+        logger.info("Borrando la colección existente...")
+        db.reset_collection()
+
+    for source in sources:
+        if not os.path.exists(source["file"]):
+            logger.warning(
+                f"[{source['id']}] No existe {source['file']}. Descárgalo con: python download_boe.py"
+            )
+            continue
+        chunks = chunk(load_pdf(source))
+        # Sustituir lo indexado antes de esta norma evita duplicados al re-ejecutar
+        db.delete(where={"norma_id": source["id"]})
+        db.add_documents(chunks, ids=chunk_ids(chunks))
+        logger.info(f"[{source['id']}] {len(chunks)} fragmentos indexados")
+
+    logger.info("Ingesta completada.")
+
 
 if __name__ == "__main__":
-    ingest()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--reset", action="store_true", help="Borra toda la colección antes de indexar")
+    parser.add_argument("--only", nargs="*", help="IDs de sources.json a indexar")
+    args = parser.parse_args()
+    ingest(reset=args.reset, only=args.only)

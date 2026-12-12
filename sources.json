@@ -1,0 +1,35 @@
+{
+  "_comentario": "Catálogo de normas que se vectorizan. 'ambito' separa los flujos del asistente; 'vigencia_desde'/'vigencia_hasta' (AAAA-MM-DD, vacío = sin límite) permiten elegir la norma aplicable según la fecha.",
+  "sources": [
+    {
+      "id": "RD_1155_2024",
+      "boe": "BOE-A-2024-24099",
+      "file": "BOE-A-2024-24099-consolidado.pdf",
+      "titulo": "Real Decreto 1155/2024 - Reglamento de la Ley Orgánica 4/2000 (extranjería)",
+      "cita": "RD 1155/2024 (Reglamento de Extranjería)",
+      "ambito": "extranjeria",
+      "vigencia_desde": "2025-05-20",
+      "vigencia_hasta": ""
+    },
+    {
+      "id": "RD_889_2022",
+      "boe": "BOE-A-2022-17045",
+      "file": "BOE-A-2022-17045-consolidado.pdf",
+      "titulo": "Real Decreto 889/2022 - Homologación, equivalencia y convalidación de títulos universitarios extranjeros (derogado)",
+      "cita": "RD 889/2022",
+      "ambito": "homologacion",
+      "vigencia_desde": "2022-10-20",
+      "vigencia_hasta": "2027-01-16"
+    },
+    {
+      "id": "RD_1074_2026",
+      "boe": "BOE-A-2026-25029",
+      "file": "BOE-A-2026-25029-consolidado.pdf",
+      "titulo": "Real Decreto 1074/2026 - Reconocimiento académico y profesional de titulaciones universitarias extranjeras",
+      "cita": "RD 1074/2026",
+      "ambito": "homologacion",
+      "vigencia_desde": "2027-01-17",
+      "vigencia_hasta": ""
+    }
+  ]
+}

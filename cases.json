@@ -1,28 +1,126 @@
 {
-   "cases": [
-     {
-       "id": "arraigo_social",
-       "name": "Arraigo social",
-       "signals": ["3 años", "integración", "arraigo", "informe", "contrato", "vínculos"],
-       "required_profile_fields": ["tiempo_residencia", "informe_integracion", "oferta_empleo", "solvencia_economica"]
-     },
-     {
-       "id": "arraigo_formacion",
-       "name": "Arraigo por formación",
-       "signals": ["formación", "curso", "FP", "SEPE", "certificado profesionalidad", "bachillerato"],
-       "required_profile_fields": ["tiempo_residencia", "nivel_educativo", "limitacion_laboral"]
-     },
-     {
-       "id": "cuenta_ajena",
-       "name": "Residencia y trabajo por cuenta ajena",
-       "signals": ["contrato", "oferta empleo", "SMI", "empleador", "SEPE", "difícil cobertura"],
-       "required_profile_fields": ["oferta_empleo", "perfil_empleador", "cualificacion_profesional"]
-     },
-     {
-       "id": "renovacion_tie",
-       "name": "Renovación de TIE",
-       "signals": ["renovar", "renovación", "caduca", "TIE vence", "prórroga"],
-       "required_profile_fields": ["situacion_geografica"]
-     }
-   ]
- }
+  "cases": [
+    {
+      "id": "arraigo_social",
+      "name": "Arraigo social",
+      "ambito": "extranjeria",
+      "signals": [
+        "3 años",
+        "integración",
+        "arraigo",
+        "informe",
+        "contrato",
+        "vínculos"
+      ],
+      "required_profile_fields": [
+        "tiempo_residencia",
+        "informe_integracion",
+        "oferta_empleo",
+        "solvencia_economica"
+      ]
+    },
+    {
+      "id": "arraigo_formacion",
+      "name": "Arraigo por formación",
+      "ambito": "extranjeria",
+      "signals": [
+        "formación",
+        "curso",
+        "FP",
+        "SEPE",
+        "certificado profesionalidad",
+        "bachillerato"
+      ],
+      "required_profile_fields": [
+        "tiempo_residencia",
+        "nivel_educativo",
+        "limitacion_laboral"
+      ]
+    },
+    {
+      "id": "cuenta_ajena",
+      "name": "Residencia y trabajo por cuenta ajena",
+      "ambito": "extranjeria",
+      "signals": [
+        "contrato",
+        "oferta empleo",
+        "SMI",
+        "empleador",
+        "SEPE",
+        "difícil cobertura"
+      ],
+      "required_profile_fields": [
+        "oferta_empleo",
+        "perfil_empleador",
+        "cualificacion_profesional"
+      ]
+    },
+    {
+      "id": "renovacion_tie",
+      "name": "Renovación de la autorización de residencia / TIE",
+      "ambito": "extranjeria",
+      "signals": [
+        "renovar",
+        "renovación",
+        "caduca",
+        "TIE vence",
+        "prórroga"
+      ],
+      "required_profile_fields": [
+        "tipo_autorizacion",
+        "situacion_geografica"
+      ]
+    },
+    {
+      "id": "homologacion_titulo",
+      "name": "Homologación de título universitario a profesión regulada",
+      "ambito": "homologacion",
+      "signals": [
+        "homologar",
+        "profesión regulada",
+        "médico",
+        "enfermería",
+        "ingeniero",
+        "maestro",
+        "colegiarme"
+      ],
+      "required_profile_fields": [
+        "hom_titulo",
+        "hom_objetivo",
+        "hom_idioma"
+      ]
+    },
+    {
+      "id": "equivalencia_titulo",
+      "name": "Declaración de equivalencia a nivel académico (Grado, Máster o Doctorado)",
+      "ambito": "homologacion",
+      "signals": [
+        "equivalencia",
+        "nivel académico",
+        "oposiciones",
+        "máster",
+        "doctorado",
+        "abogacía"
+      ],
+      "required_profile_fields": [
+        "hom_titulo",
+        "hom_objetivo"
+      ]
+    },
+    {
+      "id": "convalidacion_estudios",
+      "name": "Convalidación de estudios universitarios parciales",
+      "ambito": "homologacion",
+      "signals": [
+        "convalidar",
+        "estudios sin terminar",
+        "continuar la carrera",
+        "asignaturas"
+      ],
+      "required_profile_fields": [
+        "hom_titulo",
+        "hom_objetivo"
+      ]
+    }
+  ]
+}

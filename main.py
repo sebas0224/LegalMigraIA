@@ -1,61 +1,40 @@
+"""Modo consola: mismo flujo que la app de Streamlit (perfil -> vía -> respuesta)."""
 import argparse
 
+from graph_es import build_graph
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Legal RAG Assistant (BOE-A-2024-24099)")
-    parser.add_argument("--query", type=str, help="The question to ask")
-    parser.add_argument("--lang", type=str, choices=["es", "en"], default="es", help="Language for the assistant (es/en)")
+    parser = argparse.ArgumentParser(description="LegalMigra IA (consola)")
+    parser.add_argument("--query", type=str, help="Primera consulta")
+    parser.add_argument("--fast", action="store_true", help="Modo rápido (sin verificación)")
     args = parser.parse_args()
 
-    if args.lang == "es":
-        from graph_es import build_graph
-        print("Using Spanish Graph (graph_es.py)...")
-    elif args.lang == "en":
-        from graph_en import build_graph
-        print("Using English Graph (graph_en.py)...")
-    else:
-        try:
-             from graph import build_graph
-             print("Using Default Graph (graph.py)...")
-        except ImportError:
-             from graph_es import build_graph
-             print("Default graph.py not found, using Spanish Graph (graph_es.py)...")
-
-    print("Building Graph...")
     app = build_graph()
+    profile, pending_key = {}, None
+    text = args.query or input("Consulta: ")
 
-    def process_question(q):
-        print("Thinking...")
-        inputs = {"question": q}
-        try:
-            final_state = None
-            for output in app.stream(inputs):
-                for key, value in output.items():
-                    final_state = value
-            
-            if final_state:
-                print(f"\nRespuesta: {final_state['generation']}")
-            
-            if 'documents' in final_state and final_state['documents']:
-                print("\nFuentes:")
-                seen = set()
-                for doc in final_state['documents']:
-                    art = doc.metadata.get('articulo', 'Unknown')
-                    if art not in seen:
-                        print(f"- {art}")
-                        seen.add(art)
-                        
-        except Exception as e:
-            print(f"Error: {e}")
+    while text.lower() not in {"exit", "quit", "salir"}:
+        question = text
+        if pending_key:
+            profile[pending_key], pending_key, question = text, None, ""
 
-    if args.query:
-        process_question(args.query)
-    else:
-        print("Interactive Mode. Type 'exit' to quit.")
-        while True:
-            q = input("\nPregunta: ")
-            if q.lower() in ["exit", "quit", "salir"]:
-                break
-            process_question(q)
+        state = {}
+        for step in app.stream({"question": question, "user_profile": profile, "fast_mode": args.fast}, stream_mode="updates"):
+            for _, output in step.items():
+                state.update(output or {})
+        profile = state.get("user_profile", profile)
+
+        if state.get("next_question"):
+            print(f"\n{state['next_question']}")
+            pending_key = state.get("next_key")
+        else:
+            print(f"\nRespuesta: {state.get('generation', '(sin respuesta)')}")
+            fuentes = {f"{d.metadata.get('norma')} · {d.metadata.get('articulo')}" for d in state.get("documents") or []}
+            if fuentes:
+                print("\nFuentes:\n- " + "\n- ".join(sorted(fuentes)))
+        text = input("\n> ")
+
 
 if __name__ == "__main__":
     main()
