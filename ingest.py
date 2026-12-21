@@ -162,11 +162,23 @@ def parse_text(text: str, source: Dict) -> List[Document]:
     return documents
 
 
+def filtrar_rango(docs: List[Document], desde: int, hasta: int) -> List[Document]:
+    """Conserva solo los artículos cuyo número está en [desde, hasta]."""
+    out = []
+    for d in docs:
+        m = re.match(r"Artículo (\d+)", d.metadata["articulo"])
+        if m and desde <= int(m.group(1)) <= hasta:
+            out.append(d)
+    return out
+
+
 def load_pdf(source: Dict) -> List[Document]:
     logger.info(f"[{source['id']}] Abriendo {source['file']}")
     with pymupdf.open(source["file"]) as doc:
         text = "\n".join(page.get_text() for page in doc)
     docs = parse_text(text, source)
+    if source.get("articulos_rango"):
+        docs = filtrar_rango(docs, *source["articulos_rango"])
     logger.info(f"[{source['id']}] {len(docs)} artículos/disposiciones detectados")
     return docs
 

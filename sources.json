@@ -1,5 +1,5 @@
 {
-  "_comentario": "Catálogo de normas que se vectorizan. 'ambito' separa los flujos del asistente; 'vigencia_desde'/'vigencia_hasta' (AAAA-MM-DD, vacío = sin límite) permiten elegir la norma aplicable según la fecha.",
+  "_comentario": "Catálogo de normas que se vectorizan. 'ambito' separa los flujos del asistente; 'vigencia_desde'/'vigencia_hasta' (AAAA-MM-DD, vacío = sin límite) permiten elegir la norma aplicable según la fecha. 'articulos_rango' [desde, hasta] limita la ingesta a esos artículos (útil para códigos enteros).",
   "sources": [
     {
       "id": "RD_1155_2024",
@@ -29,6 +29,40 @@
       "cita": "RD 1074/2026",
       "ambito": "homologacion",
       "vigencia_desde": "2027-01-17",
+      "vigencia_hasta": ""
+    },
+    {
+      "id": "CODIGO_CIVIL",
+      "boe": "BOE-A-1889-4763",
+      "file": "BOE-A-1889-4763-consolidado.pdf",
+      "titulo": "Código Civil (arts. 17-28: nacionalidad)",
+      "cita": "Código Civil",
+      "ambito": "nacionalidad",
+      "vigencia_desde": "1889-07-25",
+      "vigencia_hasta": "",
+      "articulos_rango": [
+        17,
+        28
+      ]
+    },
+    {
+      "id": "RD_1004_2015",
+      "boe": "BOE-A-2015-12047",
+      "file": "BOE-A-2015-12047-consolidado.pdf",
+      "titulo": "Real Decreto 1004/2015 - Reglamento del procedimiento de nacionalidad por residencia",
+      "cita": "RD 1004/2015",
+      "ambito": "nacionalidad",
+      "vigencia_desde": "2015-11-08",
+      "vigencia_hasta": ""
+    },
+    {
+      "id": "ORDEN_JUS_1625_2016",
+      "boe": "BOE-A-2016-9314",
+      "file": "BOE-A-2016-9314-consolidado.pdf",
+      "titulo": "Orden JUS/1625/2016 - Tramitación de la nacionalidad por residencia",
+      "cita": "Orden JUS/1625/2016",
+      "ambito": "nacionalidad",
+      "vigencia_desde": "2016-10-12",
       "vigencia_hasta": ""
     }
   ]
