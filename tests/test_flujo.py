@@ -75,3 +75,24 @@ def test_informe_con_tablas(llm_simulado, fecha):
     html = informe.to_html(md)
     assert html.count("<table>") == 3  # datos del usuario + cuadro comparativo + requisitos
     assert "Cuadro comparativo" in md
+
+
+def test_tabla_de_requisitos_en_todos_los_ambitos(llm_simulado, fecha):
+    casos = [
+        ("quiero renovar mi TIE", {"tipo_autorizacion": "cuenta ajena"}, "renovacion_tie"),
+        ("quiero homologar mi título", {"hom_solicitud_previa": "No", "hom_preferente": "ninguna"}, "homologacion_titulo"),
+        ("presenté la nacionalidad", {"nac_estado": "Sí, el 10/10/2026"}, "seguimiento_nacionalidad"),
+    ]
+    for primera, resp, via in casos:
+        llm_simulado.prompts.clear()
+        conversar(primera, resp, via)
+        gen = [p for p in llm_simulado.prompts if "Fecha de hoy" in p][-1]
+        assert "| Requisito | Estado | Comentario |" in gen, via
+        assert "### Resumen" in gen and "### Pasos" in gen and "### Datos que necesito" in gen
+
+
+def test_modelos_inventados():
+    ctx = "deberá solicitarse, en modelo oficial ... formulario EX-17"
+    assert graph_es.quitar_modelos_inventados("Rellena la solicitud (modelo 030).", ctx) == "Rellena la solicitud."
+    assert graph_es.quitar_modelos_inventados("Paga la tasa modelo 790.", ctx) == "Paga la tasa modelo oficial."
+    assert graph_es.quitar_modelos_inventados("Usa el formulario EX-17.", ctx) == "Usa el formulario EX-17."

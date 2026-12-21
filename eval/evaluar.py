@@ -43,6 +43,11 @@ def normalizar(t: str) -> str:
     return "".join(c for c in t if unicodedata.category(c) != "Mn")
 
 
+def menciona(respuesta: str, frase: str) -> bool:
+    """La frase puede tener variantes separadas por '|' (basta con una)."""
+    return any(normalizar(v.strip()) in normalizar(respuesta) for v in frase.split("|"))
+
+
 def numero_articulo(articulo: str) -> str:
     m = re.search(r"Artículo (\d+)", articulo)
     return m.group(1) if m else ""
@@ -83,9 +88,9 @@ def ejecutar(app, item: dict, fast: bool) -> dict:
         "segundos": round(time.time() - t0, 1),
         "recuperacion": sum(a in recuperados for a in esperados) / max(len(esperados), 1),
         "cita": sum(cita_articulo(respuesta, a[1]) for a in esperados) / max(len(esperados), 1),
-        "contenido": sum(normalizar(c) in normalizar(respuesta) for c in claves) / max(len(claves), 1),
+        "contenido": sum(menciona(respuesta, c) for c in claves) / max(len(claves), 1),
         "faltan_articulos": [f"{n} {a}" for n, a in esperados if (n, a) not in recuperados],
-        "faltan_datos": [c for c in claves if normalizar(c) not in normalizar(respuesta)],
+        "faltan_datos": [c for c in claves if not menciona(respuesta, c)],
         "respuesta": respuesta,
     }
 

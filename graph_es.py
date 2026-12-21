@@ -479,6 +479,23 @@ def contexto_fecha_solicitud(texto: str) -> str:
             f"(unos {dias // 30} meses). Compara este tiempo con los plazos que aparezcan en el CONTEXTO.")
 
 
+MODELO_RE = re.compile(r"\b(modelo|formulario|impreso)\s+(?:oficial\s+)?(?:n[º°o]\.?\s*)?([A-Z]{0,3}[-‑ ]?\d{2,4})\b", re.IGNORECASE)
+
+
+def quitar_modelos_inventados(texto: str, contexto: str) -> str:
+    """Los números de modelo/formulario (p. ej. 'modelo 030', 'EX-17') que no aparecen en los
+    fragmentos del BOE se sustituyen por 'modelo oficial': el LLM tiende a inventarlos."""
+    ctx = re.sub(r"[\s‑-]+", "", contexto.lower())
+
+    def inventado(m) -> bool:
+        return re.sub(r"[\s‑-]+", "", m.group(2).lower()) not in ctx
+
+    # "(modelo 030)" entre paréntesis e inventado: se elimina entero
+    texto = re.sub(r"\s*\(" + MODELO_RE.pattern + r"\)",
+                   lambda m: "" if inventado(m) else m.group(0), texto, flags=re.IGNORECASE)
+    return MODELO_RE.sub(lambda m: f"{m.group(1)} oficial" if inventado(m) else m.group(0), texto)
+
+
 def generate(state: GraphState) -> GraphState:
     print("---GENERATE---")
     question, documents = state["question"], state["documents"]
@@ -518,12 +535,26 @@ Instrucciones:
 - Incluye TODOS los plazos que aparezcan en el CONTEXTO para el trámite (antes y después de una
   caducidad, prórrogas, consecuencias de presentarlo tarde).
 - Si hay fragmentos de dos normas con contenido distinto, explica cuál aplica al usuario según la fecha.
-- Si piden un checklist, divide la respuesta en:
-  0) "Resumen": 2-3 frases con la situación del usuario, si puede hacer el trámite y lo más urgente (plazos).
-  1) "Requisitos": ✅ solo si el PERFIL confirma que lo cumple, ⬜ si aún tiene que hacerlo o aportarlo,
-     ❓ si falta información para saberlo.
-  2) "Pasos": lista numerada, sin iconos.
-  3) "Datos que necesito": solo los que hagan falta para ESTE trámite (omite la sección si no falta nada).
+- Si piden un checklist, usa EXACTAMENTE estas secciones, en este orden y una sola vez cada una
+  (no añadas otras como "Checklist" o "Plazos clave": los plazos van en Resumen y en Pasos):
+
+### Resumen
+2-3 frases: situación del usuario, si puede hacer el trámite y lo más urgente (plazos con fechas si las conoces).
+
+### Requisitos
+| Requisito | Estado | Comentario |
+|---|---|---|
+| (requisito del CONTEXTO) | ✅ Cumple / ⬜ Pendiente / ❓ Falta información | (por qué, y norma y artículo) |
+
+  Estado: "✅ Cumple" solo si el PERFIL lo confirma; "⬜ Pendiente" si aún tiene que hacerlo o aportarlo;
+  "❓ Falta información" si no se sabe. Una fila por requisito; no incluyas filas de cosas que no se exigen.
+
+### Pasos
+Lista numerada, sin iconos.
+
+### Datos que necesito
+Solo los que hagan falta para ESTE trámite (omite la sección si no falta nada).
+
 - Si no piden un checklist, responde en un máximo de 6 frases.
 
 Pregunta: {question}
@@ -542,6 +573,7 @@ Respuesta:""",
             "fecha": normativa.hoy().strftime("%d/%m/%Y"),
         }
     )
+    generation = quitar_modelos_inventados(generation, context)
     return {"generation": generation, "documents": documents}
 
 
