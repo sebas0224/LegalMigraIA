@@ -66,3 +66,13 @@ def test_fechas_en_texto_libre(fecha):
     assert fecha_en_texto("hace dos meses") == date(2026, 10, 12)
     assert fecha_en_texto("no me acuerdo") is None
     assert "63 días" in contexto_fecha_solicitud("el 10/10/2026")
+
+
+def test_identidad_segun_fecha_y_via():
+    antes = normativa.contexto_identidad({}, date(2027, 1, 16))
+    despues = normativa.contexto_identidad({}, date(2027, 1, 17))
+    assert "RD 889/2022, Artículo 13" in antes and "RD 1074/2026, Artículo 11" in antes
+    assert "RD 889/2022" not in despues and "TIE vigente" in despues
+    for txt in (antes, despues):
+        assert "No es requisito residir en España" in txt and "pasaporte o NIE" in txt
+    assert normativa.contexto_identidad({"chosen_path": "convalidacion_estudios"}, date(2027, 2, 1)) == ""

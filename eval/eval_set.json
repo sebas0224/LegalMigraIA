@@ -311,6 +311,33 @@
       "validado_abogado": false
     },
     {
+      "id": "hom-06",
+      "ambito": "homologacion",
+      "via": "homologacion_titulo",
+      "fecha": "2027-02-01",
+      "pregunta": "¿Necesito residir en España para homologar mi título y tiene que estar vigente mi TIE?",
+      "perfil": {
+        "hom_titulo": "Grado en Enfermería, Colombia",
+        "hom_objetivo": "a) ejercer de enfermera",
+        "hom_idioma": "Sí",
+        "hom_residencia": "Vivo en España, TIE vigente hasta noviembre de 2027",
+        "hom_solicitud_previa": "No",
+        "hom_preferente": "ninguna"
+      },
+      "articulos": [
+        [
+          "RD_1074_2026",
+          "Artículo 11"
+        ]
+      ],
+      "debe_mencionar": [
+        "TIE",
+        "vigente"
+      ],
+      "verificado": "Texto del RD 1074/2026, art. 11.1.a",
+      "validado_abogado": false
+    },
+    {
       "id": "nac-01",
       "ambito": "nacionalidad",
       "via": "seguimiento_nacionalidad",

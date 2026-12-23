@@ -22,6 +22,9 @@ from tramites import AMBITOS, ONBOARDING_QUESTIONS, load_cases, match_case  # no
 CHROMA_PATH = os.getenv("CHROMA_PATH", "./chroma_db")
 EMBEDDING_MODEL = "intfloat/multilingual-e5-large"
 
+# Texto máximo de los artículos clave: junto con el prompt y la respuesta cabe en OLLAMA_NUM_CTX=16384
+MAX_CONTEXTO = int(os.getenv("MAX_CONTEXTO_CHARS", "36000"))
+
 AVISO_LEGAL = (
     "\n\n> ℹ️ Respuesta generada por un sistema de inteligencia artificial a partir del BOE. Es orientativa: "
     "no sustituye el asesoramiento de un abogado ni la información oficial de la Administración."
@@ -41,6 +44,7 @@ class GraphState(TypedDict, total=False):
     waiting_for_query: bool
     eligibility: dict
     articulos_clave: List
+    solo_claves: bool
 
 
 def make_embeddings():
@@ -342,14 +346,40 @@ def _chunk_order(chunk_id: str) -> int:
         return 0
 
 
+def _fragmentos(norma_id: str, articulo: str) -> List[Document]:
+    res = get_db().get(where={"$and": [{"norma_id": norma_id}, {"articulo": articulo}]})
+    trozos = sorted(zip(res["ids"], res["documents"], res["metadatas"]), key=lambda t: _chunk_order(t[0]))
+    return [Document(page_content=d, metadata=md) for _, d, md in trozos]
+
+
 def get_articulos(pares, max_por_articulo: int = 4) -> List[Document]:
-    """Trae del índice los fragmentos de los artículos indicados, en el orden pedido."""
-    docs: List[Document] = []
-    for norma_id, articulo in pares:
-        res = get_db().get(where={"$and": [{"norma_id": norma_id}, {"articulo": articulo}]})
-        trozos = sorted(zip(res["ids"], res["documents"], res["metadatas"]), key=lambda t: _chunk_order(t[0]))
-        docs += [Document(page_content=d, metadata=md) for _, d, md in trozos[:max_por_articulo]]
-    return docs
+    """Trae del índice los primeros fragmentos de los artículos indicados, en el orden pedido."""
+    return [d for par in pares for d in _fragmentos(*par)[:max_por_articulo]]
+
+
+def get_articulos_completos(pares, max_chars: int = MAX_CONTEXTO) -> List[Document]:
+    """Trae los artículos clave completos, en orden, mientras quepan en max_chars.
+
+    Si no caben todos: primero el principio de cada artículo (2 fragmentos), después completos los
+    que enumeran la documentación a presentar y, con el espacio que quede, el resto por turnos.
+    """
+    articulos = [_fragmentos(*par) for par in pares]
+    documentacion = [i for i, par in enumerate(pares) if tuple(par) in tramites.ARTICULOS_DOCUMENTACION]
+    orden = [(i, n) for n in range(2) for i in range(len(articulos))]
+    orden += [(i, n) for i in documentacion for n in range(2, len(articulos[i]))]
+    orden += [(i, n) for n in range(2, max(map(len, articulos), default=0)) for i in range(len(articulos))
+              if i not in documentacion]
+
+    elegidos, usados = set(), 0
+    for i, n in orden:
+        if n >= len(articulos[i]):
+            continue
+        usados += len(articulos[i][n].page_content)
+        if usados > max_chars:
+            print(f"---CONTEXTO: no caben todos los artículos clave (límite {max_chars} caracteres)---")
+            break
+        elegidos.add((i, n))
+    return [articulos[i][n] for i, n in sorted(elegidos)]
 
 
 def retrieve(state: GraphState) -> GraphState:
@@ -366,8 +396,7 @@ def retrieve(state: GraphState) -> GraphState:
     documents: List[Document] = []
     if state.get("articulos_clave"):
         pares = state["articulos_clave"]
-        # Pocos artículos -> se traen completos; muchos -> los primeros fragmentos de cada uno
-        documents = get_articulos(pares, max_por_articulo=6 if len(pares) <= 4 else 4)
+        documents = get_articulos_completos(pares)
         print(f"---ARTÍCULOS CLAVE: {state['articulos_clave']} ({len(documents)} fragmentos)---")
     m = REF_RE.search(question)
     if m:
@@ -400,13 +429,18 @@ def retrieve(state: GraphState) -> GraphState:
         if d.page_content not in seen:
             seen.add(d.page_content)
             documents.append(d)
-    return {"documents": documents, "question": question, "search_query": "", "articulos_clave": []}
+    # Si solo hay artículos clave, no se filtran después: ya son los que regulan la vía elegida
+    solo_claves = bool(state.get("articulos_clave")) and not vector
+    return {"documents": documents, "question": question, "search_query": "", "articulos_clave": [],
+            "solo_claves": solo_claves}
 
 
 def grade_documents(state: GraphState) -> GraphState:
     print("---GRADE DOCUMENTS (BATCH)---")
     question, documents = state["question"], state["documents"]
 
+    if state.get("solo_claves"):
+        return {"documents": documents, "question": question}
     if state.get("fast_mode"):
         return {"documents": documents[:24], "question": question}
     if not documents:
