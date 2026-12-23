@@ -129,5 +129,47 @@ def articulos_clave(case_id: str, profile: Dict, fecha: Optional[date] = None) -
     return pares
 
 
+def contexto_identidad(profile: Dict, fecha: Optional[date] = None) -> str:
+    """Documento de identidad que se exige según la fecha en que se presente la solicitud.
+
+    Solo para homologación y equivalencia (RD 889/2022, art. 13.1; RD 1074/2026, art. 11.1).
+    La convalidación de estudios parciales la tramita la universidad y no se rige por esos artículos.
+    """
+    if profile.get("chosen_path") == "convalidacion_estudios":
+        return ""
+    fecha = fecha or hoy()
+    nueva = (
+        "RD 1074/2026, Artículo 11: el documento de identidad debe ser válido y vigente. "
+        "Español: DNI. Extranjero que NO reside en España: pasaporte o NIE. "
+        "Extranjero que reside en España: obligatoriamente el TIE vigente "
+        "(ciudadano de la UE: certificado de residencia). "
+        "No hay que adjuntar la copia si autoriza la consulta de sus datos de identidad."
+    )
+    lineas = [
+        "RESIDENCIA Y DOCUMENTO DE IDENTIDAD (solo homologación y equivalencia):",
+        "- No es requisito residir en España para solicitarla.",
+    ]
+    if fecha < ENTRADA_VIGOR_RD_NUEVO:
+        lineas += [
+            "- Si presenta la solicitud antes del 17/01/2027: RD 889/2022, Artículo 13: documento que acredite su "
+            "identidad y nacionalidad. Si reside en España, además autoriza la verificación de su identidad o, si no "
+            "la autoriza, adjunta copia de un documento de identidad en vigor. Esta norma no menciona el TIE.",
+            f"- Si la presenta desde el 17/01/2027: {nueva}",
+        ]
+    else:
+        lineas.append(f"- {nueva}")
+    lineas += [
+        "- TIE caducado o en renovación: el RD 1074/2026 no aclara si se admite. No afirmes que sirve ni que no sirve: "
+        "marca el requisito como pendiente y recomienda renovarlo, guardar el justificante de la renovación y "
+        "confirmarlo con el Ministerio.",
+        "- Reside en España sin TIE: la norma no aclara este caso. Recomienda consultarlo con el Ministerio o un abogado.",
+        "- En la tabla de requisitos incluye una fila «Documento de identidad» según lo que el usuario respondió en "
+        "'Hom residencia'. Si la fecha de caducidad del TIE es anterior a la de la solicitud, no está vigente.",
+    ]
+    return "\n".join(lineas)
+
+
 def contexto_homologacion(profile: Dict, fecha: Optional[date] = None) -> str:
-    return "NORMA APLICABLE (calculada por fecha):\n" + contexto_temporal(profile, fecha)
+    partes = ["NORMA APLICABLE (calculada por fecha):\n" + contexto_temporal(profile, fecha),
+              contexto_identidad(profile, fecha)]
+    return "\n\n".join(p for p in partes if p)

@@ -46,6 +46,7 @@ ONBOARDING_QUESTIONS: Dict[str, Dict[str, str]] = {
         "hom_titulo": "¿Qué título universitario tienes (Grado/licenciatura, Máster o Doctorado), de qué carrera y en qué país lo obtuviste? ¿Lo terminaste o son estudios parciales?",
         "hom_objetivo": "¿Para qué lo necesitas? (a) ejercer una profesión regulada en España (médico, enfermería, ingeniería, maestro, abogacía…), (b) que se reconozca tu nivel académico (oposiciones, empleo, doctorado…), o (c) continuar los estudios en una universidad española.",
         "hom_idioma": "¿Tu país tiene el español como lengua oficial? Si no, ¿tienes un certificado de español B2 o superior (DELE, SIELE…)?",
+        "hom_residencia": "¿Vives en España? Si es así, ¿tienes nacionalidad española o de la UE, o un TIE vigente (¿hasta cuándo?), caducado o en renovación, o no tienes TIE? Si vives en otro país, escribe 'no vivo en España' y si tienes pasaporte o NIE vigente.",
         "hom_solicitud_previa": "¿Ya presentaste antes una solicitud de homologación o equivalencia de este título? Si es así, ¿en qué fecha?",
         "hom_preferente": "¿Estás en alguna de estas situaciones? Refugio o razones humanitarias, protección temporal, precontrato de trabajo altamente cualificado o de investigación, o admisión en un Máster oficial en España. (Indica cuál o escribe 'ninguna')",
     },
@@ -124,6 +125,15 @@ def articulos_renovacion(tipo: str) -> List[str]:
         if any(k in t for k in claves):
             return arts
     return ["Artículo 209"]
+
+
+# Artículos que enumeran los documentos de la solicitud: se recuperan siempre enteros, porque
+# un requisito que quede en el último fragmento (p. ej. el nivel B2) no puede perderse.
+ARTICULOS_DOCUMENTACION = {
+    (normativa.RD_NUEVO, "Artículo 11"),
+    (normativa.RD_ANTERIOR, "Artículo 13"),
+    (ORDEN_NACIONALIDAD, "Anexo"),
+}
 
 
 def _fuera_de_espana(profile: Dict) -> bool:

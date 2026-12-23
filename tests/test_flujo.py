@@ -1,3 +1,5 @@
+from langchain_core.documents import Document
+
 import graph_es
 import informe
 import normativa
@@ -35,7 +37,7 @@ def test_consulta_inicial_se_conserva(llm_simulado, fecha):
 def test_homologacion_antes_y_despues(llm_simulado, fecha):
     resp = {"hom_titulo": "Enfermería, Colombia", "hom_solicitud_previa": "No", "hom_preferente": "ninguna"}
     _, n, diag, estado = conversar("quiero homologar mi título", resp, "homologacion_titulo")
-    assert n == 5 and "RD 889/2022" in diag
+    assert n == 6 and "RD 889/2022" in diag
     assert ("RD_889_2022", "Artículo 18") in articulos(estado)
     rutas = [p for p in llm_simulado.prompts if "RUTAS:" in p][-1]
     assert "Anexo de profesiones reguladas" in rutas and "Enfermero" in rutas
@@ -44,6 +46,19 @@ def test_homologacion_antes_y_despues(llm_simulado, fecha):
     _, _, _, estado = conversar("quiero homologar mi título", resp, "homologacion_titulo")
     normas = {d.metadata["norma_id"] for d in estado["documents"]}
     assert normas == {"RD_1074_2026"}
+
+
+def test_homologacion_pregunta_residencia_y_tie(llm_simulado, fecha):
+    resp = {"hom_titulo": "Enfermería, Colombia", "hom_residencia": "Vivo en España, TIE caducado en renovación",
+            "hom_solicitud_previa": "No", "hom_preferente": "ninguna"}
+    for dia, con_889 in (("2026-12-22", True), ("2027-01-17", False)):
+        fecha(dia)
+        llm_simulado.prompts.clear()
+        conversar("quiero homologar mi título", resp, "homologacion_titulo")
+        gen = [p for p in llm_simulado.prompts if "Fecha de hoy" in p][-1]
+        assert "Hom residencia: Vivo en España, TIE caducado en renovación" in gen
+        assert "obligatoriamente el TIE vigente" in gen
+        assert ("Esta norma no menciona el TIE" in gen) is con_889
 
 
 def test_nacionalidad_seguimiento(llm_simulado, fecha):
@@ -89,6 +104,37 @@ def test_tabla_de_requisitos_en_todos_los_ambitos(llm_simulado, fecha):
         gen = [p for p in llm_simulado.prompts if "Fecha de hoy" in p][-1]
         assert "| Requisito | Estado | Comentario |" in gen, via
         assert "### Resumen" in gen and "### Pasos" in gen and "### Datos que necesito" in gen
+
+
+def _fragmentos_falsos(monkeypatch, largos):
+    def falso(norma, articulo):
+        return [Document(page_content=f"{articulo}#{n} ".ljust(1000), metadata={"norma_id": norma, "articulo": articulo})
+                for n in range(largos.get(articulo, 1))]
+    monkeypatch.setattr(graph_es, "_fragmentos", falso)
+
+
+def test_articulo_de_documentacion_llega_entero(monkeypatch, fecha):
+    """El art. 11 del RD 1074/2026 ocupa 8 fragmentos; el B2 y la apostilla están en los dos últimos."""
+    fecha("2027-02-01")
+    _fragmentos_falsos(monkeypatch, {"Artículo 5": 4, "Artículo 11": 8, "Artículo 12": 10, "Artículo 13": 2,
+                                     "Artículo 14": 8, "Artículo 17": 4, "Artículo 18": 7})
+    perfil = {"ambito": "homologacion", "hom_titulo": "Doctorado", "hom_preferente": "refugio"}
+    estado = {"question": "checklist", "user_profile": perfil, "fast_mode": True,
+              "articulos_clave": normativa.articulos_clave("homologacion_titulo", perfil)}
+    estado.update(graph_es.retrieve(estado))
+    docs = graph_es.grade_documents(estado)["documents"]
+    textos = [d.page_content.strip() for d in docs]
+    assert [t for t in textos if t.startswith("Artículo 11#")] == [f"Artículo 11#{n}" for n in range(8)]
+    for art in ("Artículo 5", "Artículo 12", "Artículo 13", "Artículo 14"):  # ninguno desaparece
+        assert f"{art}#0" in textos and f"{art}#1" in textos
+    assert sum(len(d.page_content) for d in docs) <= graph_es.MAX_CONTEXTO
+
+
+def test_articulos_completos_si_caben(monkeypatch):
+    _fragmentos_falsos(monkeypatch, {"Artículo 1": 9, "Artículo 2": 7})
+    docs = graph_es.get_articulos_completos([("X", "Artículo 1"), ("X", "Artículo 2")])
+    assert [d.page_content.strip() for d in docs] == (
+        [f"Artículo 1#{n}" for n in range(9)] + [f"Artículo 2#{n}" for n in range(7)])
 
 
 def test_modelos_inventados():
