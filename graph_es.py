@@ -16,11 +16,12 @@ from langgraph.graph import END, StateGraph
 
 import normativa
 import tramites
+import vectorstore
 from llm import get_llm
 from tramites import AMBITOS, ONBOARDING_QUESTIONS, load_cases, match_case  # noqa: F401 (reexportados)
 
 CHROMA_PATH = os.getenv("CHROMA_PATH", "./chroma_db")
-EMBEDDING_MODEL = "intfloat/multilingual-e5-large"
+EMBEDDING_MODEL = vectorstore.LOCAL_MODEL
 
 # Texto máximo de los artículos clave: junto con el prompt y la respuesta cabe en OLLAMA_NUM_CTX=16384
 MAX_CONTEXTO = int(os.getenv("MAX_CONTEXTO_CHARS", "36000"))
@@ -48,18 +49,15 @@ class GraphState(TypedDict, total=False):
 
 
 def make_embeddings():
-    from langchain_huggingface import HuggingFaceEmbeddings
-
-    return HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL, model_kwargs={"device": "cpu"})
+    return vectorstore.make_embeddings()
 
 
 @lru_cache(maxsize=1)
 def get_db():
-    """Chroma se abre la primera vez que se usa (los tests pueden sustituir make_embeddings)."""
-    from langchain_chroma import Chroma
-
-    print("--- LOADING EMBEDDINGS AND CHROMA ---")
-    return Chroma(persist_directory=CHROMA_PATH, embedding_function=make_embeddings())
+    """La base vectorial se abre la primera vez que se usa (los tests pueden sustituir make_embeddings).
+    Chroma local o Supabase según VECTOR_BACKEND (ver vectorstore.py)."""
+    print(f"--- LOADING EMBEDDINGS AND VECTOR STORE ({vectorstore.backend()}) ---")
+    return vectorstore.open_store(make_embeddings(), CHROMA_PATH)
 
 
 def route(state: GraphState) -> GraphState:
@@ -196,7 +194,7 @@ Reglas:
 
     try:
         res = get_llm(json_mode=True).invoke(prompt.format(cases_str=cases_str, profile_str=profile_str, extra=extra))
-        data = json.loads(res.content) if isinstance(res.content, str) else res.content
+        data = JsonOutputParser().parse(res.content) if isinstance(res.content, str) else res.content
     except Exception as e:
         print(f"Error en eligibility: {e}")
         data = {"results": [], "recommended": {}}

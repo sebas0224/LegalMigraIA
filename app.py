@@ -14,6 +14,7 @@ import informe
 import llm
 import mailer
 import normativa
+import vectorstore
 from graph_es import AMBITOS, ONBOARDING_QUESTIONS, build_graph as build_graph_es
 
 st.set_page_config(page_title="LegalMigra IA", page_icon="⚖️", layout="wide", initial_sidebar_state="expanded")
@@ -36,12 +37,21 @@ BIENVENIDA = (
 )
 
 
+@st.cache_data(ttl=3600)
 def normas_cargadas() -> str:
     try:
         with open("sources.json", encoding="utf-8") as f:
-            return "\n".join(f"- {s['cita']}" for s in json.load(f)["sources"] if os.path.exists(s["file"]))
+            fuentes = json.load(f)["sources"]
+        if vectorstore.backend() == "supabase":  # en la web no están los PDF: se consulta la base
+            from graph_es import get_db
+
+            indexadas = set(get_db().normas_indexadas())
+            fuentes = [s for s in fuentes if s["id"] in indexadas]
+        else:
+            fuentes = [s for s in fuentes if os.path.exists(s["file"])]
+        return "\n".join(f"- {s['cita']}" for s in fuentes) or "- (ninguna)"
     except Exception:
-        return "- (sin sources.json)"
+        return "- (no se pudo consultar)"
 
 
 def reset_conversation():
@@ -60,7 +70,7 @@ for key, default in (
 
 with st.sidebar:
     st.title("Configuración")
-    st.info(f"**Modelo:** {llm.describe()}\n\n**Embeddings:** Multilingual E5 Large")
+    st.info(f"**Modelo:** {llm.describe()}\n\n**Embeddings:** {vectorstore.describe_embeddings()}")
     st.markdown("**Normas indexadas:**\n" + normas_cargadas())
     st.caption(f"Fecha de referencia: {normativa.hoy():%d/%m/%Y}")
     fast_mode = st.checkbox("🚀 Modo rápido", value=True, help="Salta el filtrado de documentos y la verificación de alucinaciones.")

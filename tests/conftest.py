@@ -85,6 +85,8 @@ def indice(tmp_path_factory):
     graph_es.get_db.cache_clear()
     graph_es.make_embeddings = lambda: DeterministicFakeEmbedding(size=32)
     db = graph_es.get_db()
+    if os.getenv("VECTOR_BACKEND") == "supabase":  # tests contra Postgres real: tabla limpia
+        db.reset_collection()
     fuentes = {s["id"]: s for s in ingest.load_sources()}
     for norma_id, texto in TEXTOS.items():
         docs = ingest.parse_text(texto, fuentes[norma_id])
