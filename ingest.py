@@ -1,4 +1,5 @@
-# Convierte los PDFs del BOE listados en sources.json en una base vectorial (Chroma).
+# Convierte los PDFs del BOE listados en sources.json en una base vectorial
+# (Chroma local o Supabase, según VECTOR_BACKEND; ver vectorstore.py).
 # Cada fragmento lleva metadatos de norma, ámbito y vigencia para que graph_es.py
 # pueda filtrar por trámite (extranjería / homologación) y por fecha.
 #
@@ -16,6 +17,13 @@ import sys
 from typing import Dict, List, Optional
 
 import pymupdf
+
+try:  # carga .env si existe (VECTOR_BACKEND, DATABASE_URL, EMBEDDINGS_PROVIDER...)
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:
+    pass
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
@@ -203,12 +211,11 @@ def chunk_ids(chunks: List[Document]) -> List[str]:
 
 
 def ingest(reset: bool = False, only: Optional[List[str]] = None):
-    from langchain_chroma import Chroma
-    from langchain_huggingface import HuggingFaceEmbeddings
+    import vectorstore
 
     sources = [s for s in load_sources() if not only or s["id"] in only]
-    embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL, model_kwargs={"device": "cpu"})
-    db = Chroma(persist_directory=CHROMA_PATH, embedding_function=embeddings)
+    logger.info(f"Base vectorial: {vectorstore.backend()} · embeddings: {vectorstore.describe_embeddings()}")
+    db = vectorstore.open_store(vectorstore.make_embeddings(), CHROMA_PATH)
 
     if reset:
         logger.info("Borrando la colección existente...")

@@ -1,0 +1,32 @@
+# Despliegue en Render (Blueprint): Dashboard > New > Blueprint > elige este repositorio.
+# Las claves (sync: false) se rellenan en el panel de Render, nunca aquí.
+services:
+  - type: web
+    name: legalmigra-ia
+    runtime: python
+    region: frankfurt
+    plan: free
+    branch: main
+    buildCommand: pip install -r requirements-web.txt
+    startCommand: streamlit run app.py --server.address=0.0.0.0 --server.port=$PORT --server.headless=true --browser.gatherUsageStats=false
+    healthCheckPath: /_stcore/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: VECTOR_BACKEND
+        value: supabase
+      - key: EMBEDDINGS_PROVIDER
+        value: cloudflare
+      - key: LLM_PROVIDER
+        value: openai
+      - key: LLM_MODEL
+        value: "@cf/openai/gpt-oss-20b"
+      - key: DATABASE_URL
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: LLM_API_KEY # el mismo token de Cloudflare
+        sync: false

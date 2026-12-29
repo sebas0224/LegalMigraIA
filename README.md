@@ -124,6 +124,27 @@ docker compose up -d     # Ollama + descarga del modelo + app (descarga el BOE e
 
 App en http://localhost:8501. Con GPU NVIDIA, descomenta el bloque `deploy` del servicio `ollama`.
 
+### 🌐 Versión web gratuita (Render + Supabase + Cloudflare)
+
+La misma app, sin PyTorch ni Ollama, para enseñarla a despachos:
+
+| Pieza | Servicio | Variables |
+|---|---|---|
+| App Streamlit | Render, plan gratis, Frankfurt (`render.yaml`) | — |
+| Base vectorial | Supabase (Postgres + pgvector), región UE | `VECTOR_BACKEND=supabase`, `DATABASE_URL` |
+| Embeddings | Cloudflare Workers AI, `bge-m3` | `EMBEDDINGS_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` |
+| Modelo de lenguaje | Cloudflare Workers AI, `gpt-oss-20b` | `LLM_PROVIDER=openai`, `LLM_API_KEY`, `LLM_MODEL` |
+
+1. Pon esas variables en `.env` (ver `.env.example`) y comprueba las claves con `python comprobar_servicios.py`.
+2. La ingesta se hace **desde tu ordenador** (tiene los PDF) hacia Supabase: `python ingest.py --reset`.
+3. En Render: *New > Blueprint* con este repositorio y rellena las claves que pide.
+4. La vigilancia del BOE sigue en tu ordenador: con el mismo `.env`, reindexa directamente en Supabase.
+
+En el plan gratis, Render apaga la app tras 15 min sin visitas (tarda ~1 min en volver), Supabase pausa el
+proyecto tras 7 días sin uso y Cloudflare permite 10.000 «neuronas» de IA al día. También se puede usar Groq
+y Mistral, pero el plan gratis de Groq (8.000 tokens por minuto) es menor que una consulta de esta app y la
+API de Mistral es de pago.
+
 ### ⚖️ Cumplimiento
 
 - **Aviso de IA (art. 50 del Reglamento europeo de IA):** visible antes de empezar y en cada respuesta.
@@ -136,6 +157,7 @@ App en http://localhost:8501. Con GPU NVIDIA, descomenta el bloque `deploy` del 
 - [x] Cuadro comparativo de vías e informe por correo
 - [x] Vigilancia diaria del BOE, tests y batería de evaluación
 - [ ] Validación jurídica de la batería por un profesional colegiado
+- [x] Versión web gratuita (Render + Supabase + Cloudflare)
 - [ ] Backend FastAPI + widget para webs de despachos y base vectorial gestionada (según demanda)
 - [ ] Más idiomas y panel para despachos
 
